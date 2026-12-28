@@ -1,0 +1,948 @@
+import math
+import random
+import time
+import tkinter as tk
+from tkinter import font as tkfont
+
+
+# ============================================================
+# SOZLAMALAR — matn va ranglarni shu yerdan osongina o'zgartiring
+# ============================================================
+WINDOW_TITLE = "Senga bir savolim bor"
+WIDTH = 780
+HEIGHT = 520
+
+CARD_X1, CARD_Y1 = 64, 42
+CARD_X2, CARD_Y2 = WIDTH - 64, HEIGHT - 42
+CARD_RADIUS = 28
+
+QUESTION_TEXT = "Men seni yaxshi ko'raman.\nSen-chi?"
+SUBTITLE_DEFAULT = "Rostini ayt, kichkina savol xolos..."
+YES_LABEL = "Ha"
+FOOTER_TAG = ""  # Istasangiz pastga ism yoki @nik yozishingiz mumkin
+
+FINAL_TITLE = "Men ham seni yaxshi ko'raman!"
+FINAL_SUBTITLE = "Eng to'g'ri va eng chiroyli javobni tanlading."
+FINAL_HINT = "Oynaning istalgan joyiga bos — mushakbozlik davom etadi"
+REPLAY_LABEL = "Qayta ko'rish"
+
+NO_LABELS = [
+    "Yo'q",
+    "Aniqmi?",
+    "O'ylab ko'r...",
+    "Xato tanlov",
+    "Tutolmaysan",
+    "Befoyda :)",
+    "Taslim bo'l",
+    "Ilojsiz!",
+    "Charchadingmi?",
+    "Endi «Ha» de",
+]
+
+DODGE_QUIPS = [
+    "Voy, qochib ketdi-ku!",
+    "Baribir ushlay olmaysan.",
+    "«Ha» tugmasi anchagina qulayroq ko'rinmayaptimi?",
+    "Tizim xatosi: «Yo'q» varianti mavjud emas.",
+    "O'jarlik qilma, baribir oxirida «Ha» bosiladi.",
+    "Qara, «Ha» tobora kattalashib boryapti.",
+    "Tezligingga qoyil, lekin u sendan tezroq.",
+    "Bekor ovora bo'lyapsan, yuraging ham «Ha» deyapti.",
+    "Bu tugma faqat bezak uchun qo'yilgan.",
+]
+
+# «Midnight Rose & Champagne Gold» ranglar palitrasi
+THEME = {
+    "bg_stops": [
+        (0.00, "#0C0513"),
+        (0.35, "#1E0925"),
+        (0.70, "#3D1135"),
+        (1.00, "#611A44"),
+    ],
+    "card_bg": "#180A20",
+    "card_shadow": "#07020B",
+    "card_border": "#7A3159",
+    "card_shimmer": "#E9A6C0",
+    "text_main": "#FFF4F6",
+    "text_sub": "#DFB2C7",
+    "gold": "#F4D092",
+    "heart_main": "#FF2A6D",
+    "heart_glow": "#FF4F87",
+    "heart_shine": "#FFB3CB",
+    "yes_bg": "#E11D5E",
+    "yes_hover": "#FF3677",
+    "yes_border": "#FF8AB0",
+    "yes_text": "#FFFFFF",
+    "no_bg": "#291430",
+    "no_border": "#6F4369",
+    "no_text": "#DFC0D2",
+    "pill_bg": "#26122E",
+    "pill_border": "#8F5A7B",
+    "confetti": [
+        "#FF2A6D",
+        "#FF7AA2",
+        "#F4D092",
+        "#FFF4F6",
+        "#C77DFF",
+        "#FB568C",
+    ],
+}
+
+
+# ============================================================
+# YORDAMCHI GEOMETRIYA VA RANG FUNKSIYALARI
+# ============================================================
+def hex_to_rgb(color: str) -> tuple[int, int, int]:
+    color = color.lstrip("#")
+    return int(color[0:2], 16), int(color[2:4], 16), int(color[4:6], 16)
+
+
+def rgb_to_hex(rgb: tuple[int, int, int]) -> str:
+    return f"#{rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x}"
+
+
+def blend(c1: str, c2: str, t: float) -> str:
+    t = max(0.0, min(1.0, t))
+    r1, g1, b1 = hex_to_rgb(c1)
+    r2, g2, b2 = hex_to_rgb(c2)
+    return rgb_to_hex(
+        (
+            round(r1 + (r2 - r1) * t),
+            round(g1 + (g2 - g1) * t),
+            round(b1 + (b2 - b1) * t),
+        )
+    )
+
+
+def sample_gradient(stops, ratio: float) -> str:
+    ratio = max(0.0, min(1.0, ratio))
+    for i in range(len(stops) - 1):
+        p1, c1 = stops[i]
+        p2, c2 = stops[i + 1]
+        if p1 <= ratio <= p2:
+            span = p2 - p1
+            return blend(c1, c2, 0.0 if span == 0 else (ratio - p1) / span)
+    return stops[-1][1]
+
+
+def rounded_rect_points(
+    x1: float, y1: float, x2: float, y2: float, r: float, seg: int = 8
+) -> list[float]:
+    r = max(0.0, min(r, (x2 - x1) / 2, (y2 - y1) / 2))
+    corners = [
+        (x2 - r, y1 + r, -90, 0),
+        (x2 - r, y2 - r, 0, 90),
+        (x1 + r, y2 - r, 90, 180),
+        (x1 + r, y1 + r, 180, 270),
+    ]
+    pts: list[float] = []
+    for cx, cy, start_deg, end_deg in corners:
+        for i in range(seg + 1):
+            ang = math.radians(start_deg + (end_deg - start_deg) * (i / seg))
+            pts.append(cx + r * math.cos(ang))
+            pts.append(cy + r * math.sin(ang))
+    return pts
+
+
+def heart_points(cx: float, cy: float, size: float, steps: int = 28) -> list[float]:
+    pts: list[float] = []
+    scale = size / 16.0
+    for i in range(steps):
+        t = (2.0 * math.pi * i) / steps
+        x = 16.0 * (math.sin(t) ** 3)
+        y = -(
+            13.0 * math.cos(t)
+            - 5.0 * math.cos(2.0 * t)
+            - 2.0 * math.cos(3.0 * t)
+            - math.cos(4.0 * t)
+        )
+        pts.append(cx + x * scale)
+        pts.append(cy + (y - 2.4) * scale)
+    return pts
+
+
+def rects_overlap(a, b, pad: float = 0.0) -> bool:
+    return not (
+        a[2] + pad < b[0]
+        or a[0] - pad > b[2]
+        or a[3] + pad < b[1]
+        or a[1] - pad > b[3]
+    )
+
+
+def pick_font(root: tk.Tk, candidates: tuple[str, ...]) -> str:
+    available = set(tkfont.families(root))
+    for name in candidates:
+        if name in available:
+            return name
+    return "Helvetica"
+
+
+# ============================================================
+# ASOSIY INTERAKTIV ILOVA
+# ============================================================
+class LoveApp:
+    def __init__(self, root: tk.Tk) -> None:
+        self.root = root
+        self.root.title(WINDOW_TITLE)
+        self.root.resizable(False, False)
+        self.center_window()
+
+        self.cx = WIDTH / 2
+        self.yes_base_cy = 348.0
+
+        self.font_family = pick_font(
+            root,
+            ("Segoe UI", "SF Pro Display", "Helvetica Neue", "Ubuntu", "DejaVu Sans", "Arial"),
+        )
+        self.q_font = tkfont.Font(family=self.font_family, size=24, weight="bold")
+        self.sub_font = tkfont.Font(family=self.font_family, size=12)
+        self.no_font = tkfont.Font(family=self.font_family, size=12, weight="bold")
+        self.badge_font = tkfont.Font(family=self.font_family, size=11, weight="bold")
+        self.hint_font = tkfont.Font(family=self.font_family, size=10)
+        self._yes_font_cache: dict[int, tkfont.Font] = {}
+
+        self.canvas = tk.Canvas(
+            root, width=WIDTH, height=HEIGHT, highlightthickness=0, bd=0
+        )
+        self.canvas.pack()
+
+        # Holat o'zgaruvchilari
+        self.accepted = False
+        self.escape_count = 0
+        self.elapsed = 0.0
+        self.last_time = time.monotonic()
+        self.last_dodge_time = 0.0
+        self.last_trail_time = 0.0
+        self.after_id = None
+
+        self.mouse_x = -999.0
+        self.mouse_y = -999.0
+        self.hover_yes = False
+        self.hover_replay = False
+
+        # «Ha» va «Yo'q» tugmalarining animatsiya parametrlari
+        self.yes_cx = self.cx - 102
+        self.yes_cy = self.yes_base_cy
+        self.yes_scale = 1.0
+        self.yes_target_scale = 1.0
+        self.yes_target_cx = self.cx - 102
+
+        self.no_x = self.cx + 102
+        self.no_y = self.yes_base_cy
+        self.no_tx = self.no_x
+        self.no_ty = self.no_y
+
+        self.no_shake = 0.0
+        self.subtitle_text = SUBTITLE_DEFAULT
+        self.subtitle_flash = 0.0
+
+        # Zarralar va fon obyektlari
+        self.ambient_hearts = [self._make_ambient_heart(random_y=True) for _ in range(18)]
+        self.particles: list[dict] = []
+        self.orbs = self._make_orbs()
+        self.orb_ids: list[int] = []
+
+        # Hodisalarni bog'lash
+        self.canvas.bind("<Motion>", self.on_motion)
+        self.canvas.bind("<Leave>", self.on_leave)
+        self.canvas.bind("<Button-1>", self.on_click)
+        self.root.bind("<Return>", self.on_confirm_key)
+        self.root.bind("<space>", self.on_confirm_key)
+        self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+
+        self.draw_static_scene()
+        self.tick()
+
+    def center_window(self) -> None:
+        self.root.update_idletasks()
+        sw = self.root.winfo_screenwidth()
+        sh = self.root.winfo_screenheight()
+        x = max(0, (sw - WIDTH) // 2)
+        y = max(0, (sh - HEIGHT) // 2 - 18)
+        self.root.geometry(f"{WIDTH}x{HEIGHT}+{x}+{y}")
+
+    def get_yes_font(self, size: int) -> tkfont.Font:
+        size = max(12, min(22, int(round(size))))
+        if size not in self._yes_font_cache:
+            self._yes_font_cache[size] = tkfont.Font(
+                family=self.font_family, size=size, weight="bold"
+            )
+        return self._yes_font_cache[size]
+
+    # ---------- Fon va dekor ----------
+    def _make_orbs(self) -> list[dict]:
+        return [
+            {"x": 100, "y": 95, "r": 120, "col": "#9D2B63", "p": 0.2, "sp": 0.6},
+            {"x": 695, "y": 115, "r": 135, "col": "#6D286B", "p": 1.6, "sp": 0.5},
+            {"x": 120, "y": 430, "r": 145, "col": "#8A2454", "p": 2.9, "sp": 0.55},
+            {"x": 670, "y": 420, "r": 150, "col": "#B33363", "p": 4.1, "sp": 0.45},
+        ]
+
+    def _make_ambient_heart(self, random_y: bool = False) -> dict:
+        return {
+            "x": random.uniform(22, WIDTH - 22),
+            "y": random.uniform(10, HEIGHT - 10) if random_y else HEIGHT + random.uniform(15, 65),
+            "size": random.uniform(4.0, 9.5),
+            "speed": random.uniform(16.0, 36.0),
+            "phase": random.uniform(0.0, math.tau),
+            "drift": random.uniform(10.0, 24.0),
+            "color": random.choice(["#C8467A", "#E87BA3", "#9F4D7E", "#F4D092"]),
+        }
+
+    def draw_static_scene(self) -> None:
+        # Silliq vertikal gradient fon
+        stops = THEME["bg_stops"]
+        for y in range(0, HEIGHT, 2):
+            col = sample_gradient(stops, y / HEIGHT)
+            self.canvas.create_rectangle(
+                0, y, WIDTH, y + 2, fill=col, outline="", tags="bg_static"
+            )
+
+        # Nurlanuvchi fon doiralari (animatsiyalanadi)
+        for orb in self.orbs:
+            bg_ref = sample_gradient(stops, orb["y"] / HEIGHT)
+            col = blend(bg_ref, orb["col"], 0.24)
+            oid = self.canvas.create_oval(
+                orb["x"] - orb["r"],
+                orb["y"] - orb["r"],
+                orb["x"] + orb["r"],
+                orb["y"] + orb["r"],
+                fill=col,
+                outline="",
+                tags="orb",
+            )
+            self.orb_ids.append(oid)
+
+        # Shisha kartochka soyasi
+        for step, spread, alpha in ((14, 14, 0.26), (10, 9, 0.36), (6, 5, 0.48)):
+            bg_ref = sample_gradient(stops, 0.55)
+            sh_col = blend(bg_ref, THEME["card_shadow"], alpha)
+            self.canvas.create_polygon(
+                rounded_rect_points(
+                    CARD_X1 - spread,
+                    CARD_Y1 + step - spread * 0.4,
+                    CARD_X2 + spread,
+                    CARD_Y2 + step + spread * 0.5,
+                    CARD_RADIUS + spread * 0.6,
+                ),
+                fill=sh_col,
+                outline="",
+                tags="card_static",
+            )
+
+        # Asosiy kartochka tanasi va nozik chegara
+        self.canvas.create_polygon(
+            rounded_rect_points(CARD_X1, CARD_Y1, CARD_X2, CARD_Y2, CARD_RADIUS),
+            fill=THEME["card_bg"],
+            outline=blend(THEME["card_bg"], THEME["card_border"], 0.9),
+            width=1,
+            tags="card_static",
+        )
+        # Ichki yuqori yarqirash chizig'i
+        self.canvas.create_line(
+            CARD_X1 + 70,
+            CARD_Y1 + 1,
+            CARD_X2 - 70,
+            CARD_Y1 + 1,
+            fill=blend(THEME["card_bg"], THEME["card_shimmer"], 0.45),
+            width=1,
+            tags="card_static",
+        )
+        self.canvas.create_line(
+            CARD_X1 + 190,
+            CARD_Y1 + 1,
+            CARD_X2 - 190,
+            CARD_Y1 + 1,
+            fill=blend(THEME["card_bg"], THEME["gold"], 0.55),
+            width=1,
+            tags="card_static",
+        )
+
+    # ---------- Tugmalar geometriyasi ----------
+    def get_yes_rect(self, cx: float | None = None, scale: float | None = None):
+        cx = self.yes_cx if cx is None else cx
+        scale = self.yes_scale if scale is None else scale
+        w = 152.0 * scale
+        h = 50.0 * scale
+        return (cx - w / 2, self.yes_cy - h / 2, cx + w / 2, self.yes_cy + h / 2)
+
+    def get_no_label(self) -> str:
+        return NO_LABELS[min(self.escape_count, len(NO_LABELS) - 1)]
+
+    def get_no_size(self) -> tuple[float, float]:
+        label = self.get_no_label()
+        w = max(112.0, self.no_font.measure(label) + 42.0)
+        h = 44.0
+        return w, h
+
+    def get_no_rect(self):
+        w, h = self.get_no_size()
+        return (self.no_x - w / 2, self.no_y - h / 2, self.no_x + w / 2, self.no_y + h / 2)
+
+    def get_replay_rect(self):
+        w = max(150.0, self.badge_font.measure(REPLAY_LABEL) + 48.0)
+        h = 40.0
+        cy = 424.0
+        return (self.cx - w / 2, cy - h / 2, self.cx + w / 2, cy + h / 2)
+
+    @staticmethod
+    def point_in_rect(x: float, y: float, r, pad: float = 0.0) -> bool:
+        return (r[0] - pad) <= x <= (r[2] + pad) and (r[1] - pad) <= y <= (r[3] + pad)
+
+    @staticmethod
+    def dist_to_rect(x: float, y: float, r) -> float:
+        dx = max(r[0] - x, 0.0, x - r[2])
+        dy = max(r[1] - y, 0.0, y - r[3])
+        return math.hypot(dx, dy)
+
+    # ---------- Zarralar ----------
+    def spawn_burst(
+        self, x: float, y: float, count: int = 24, spd_min: float = 70, spd_max: float = 280
+    ) -> None:
+        for _ in range(count):
+            ang = random.uniform(0.0, math.tau)
+            spd = random.uniform(spd_min, spd_max)
+            kind = random.choices(["heart", "dot", "spark"], weights=[0.48, 0.30, 0.22])[0]
+            life = random.uniform(0.9, 1.9)
+            self.particles.append(
+                {
+                    "x": x,
+                    "y": y,
+                    "vx": math.cos(ang) * spd,
+                    "vy": math.sin(ang) * spd - random.uniform(45, 130),
+                    "gravity": random.uniform(160, 290),
+                    "drag": random.uniform(0.965, 0.988),
+                    "size": random.uniform(4.5, 10.0) if kind == "heart" else random.uniform(2.2, 4.6),
+                    "life": life,
+                    "max_life": life,
+                    "color": random.choice(THEME["confetti"]),
+                    "kind": kind,
+                    "phase": random.uniform(0.0, math.tau),
+                }
+            )
+        if len(self.particles) > 220:
+            self.particles = self.particles[-220:]
+
+    def spawn_trail(self, x: float, y: float) -> None:
+        if len(self.particles) > 200:
+            return
+        self.particles.append(
+            {
+                "x": x + random.uniform(-5, 5),
+                "y": y + random.uniform(-5, 5),
+                "vx": random.uniform(-16, 16),
+                "vy": random.uniform(-34, -10),
+                "gravity": -10,
+                "drag": 0.97,
+                "size": random.uniform(1.8, 3.6),
+                "life": random.uniform(0.35, 0.65),
+                "max_life": 0.65,
+                "color": random.choice([THEME["gold"], THEME["heart_shine"], THEME["text_main"]]),
+                "kind": "dot",
+                "phase": 0.0,
+            }
+        )
+
+    # ---------- Harakat va interaktiv mantiq ----------
+    def dodge_no(self, mx: float, my: float) -> None:
+        now = time.monotonic()
+        if now - self.last_dodge_time < 0.14:
+            return
+        self.last_dodge_time = now
+
+        # Eski joyda kichik uchqun qoldirish
+        self.spawn_burst(self.no_x, self.no_y, count=7, spd_min=35, spd_max=105)
+
+        self.escape_count += 1
+        self.yes_target_scale = min(1.0 + self.escape_count * 0.055, 1.46)
+        self.yes_target_cx = self.cx - 102 + min(self.escape_count * 9.0, 102.0)
+
+        quip_idx = min(self.escape_count - 1, len(DODGE_QUIPS) - 1)
+        self.subtitle_text = DODGE_QUIPS[quip_idx]
+        self.subtitle_flash = 1.0
+        self.no_shake = 1.0
+
+        # Yangi tugma o'lchami va bo'sh joylarni hisoblash
+        w, h = self.get_no_size()
+        min_x = CARD_X1 + 20 + w / 2
+        max_x = CARD_X2 - 20 - w / 2
+        min_y = CARD_Y1 + 20 + h / 2
+        max_y = CARD_Y2 - 20 - h / 2
+
+        yes_future = self.get_yes_rect(self.yes_target_cx, self.yes_target_scale)
+        heart_zone = (self.cx - 72, CARD_Y1 + 22, self.cx + 72, 186)
+        text_zone = (120, 186, WIDTH - 120, 278)
+
+        candidates = []
+        for _ in range(90):
+            cx = random.uniform(min_x, max_x)
+            cy = random.uniform(min_y, max_y)
+            cand = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+            if rects_overlap(cand, yes_future, pad=22):
+                continue
+            if rects_overlap(cand, heart_zone, pad=10):
+                continue
+            if rects_overlap(cand, text_zone, pad=10):
+                continue
+            if math.hypot(cx - self.no_x, cy - self.no_y) < 120:
+                continue
+            d_cursor = math.hypot(cx - mx, cy - my)
+            candidates.append((d_cursor, cx, cy))
+
+        if candidates:
+            far_enough = [c for c in candidates if c[0] >= 160]
+            pool = far_enough if far_enough else sorted(candidates, reverse=True)[:5]
+            _, self.no_tx, self.no_ty = random.choice(pool)
+        else:
+            # Zaxira xavfsiz burchak
+            corners = [
+                (min_x + 8, min_y + 8),
+                (max_x - 8, min_y + 8),
+                (min_x + 8, max_y - 8),
+                (max_x - 8, max_y - 8),
+            ]
+            _, self.no_tx, self.no_ty = max(
+                ((math.hypot(x - mx, y - my), x, y) for x, y in corners),
+                key=lambda item: item[0],
+            )
+
+    def yes_clicked(self) -> None:
+        if self.accepted:
+            return
+        self.accepted = True
+        self.hover_yes = False
+        self.canvas.config(cursor="")
+        self.spawn_burst(self.cx, 185, count=58, spd_min=110, spd_max=360)
+        self.spawn_burst(self.cx - 120, 290, count=26, spd_min=90, spd_max=290)
+        self.spawn_burst(self.cx + 120, 290, count=26, spd_min=90, spd_max=290)
+
+    def replay(self) -> None:
+        self.accepted = False
+        self.escape_count = 0
+        self.yes_cx = self.cx - 102
+        self.yes_target_cx = self.cx - 102
+        self.yes_scale = 1.0
+        self.yes_target_scale = 1.0
+        self.no_x = self.no_tx = self.cx + 102
+        self.no_y = self.no_ty = self.yes_base_cy
+        self.subtitle_text = SUBTITLE_DEFAULT
+        self.subtitle_flash = 0.0
+        self.no_shake = 0.0
+        self.hover_replay = False
+        self.particles.clear()
+        self.canvas.config(cursor="")
+
+    # ---------- Hodisalar ----------
+    def on_motion(self, event: tk.Event) -> None:
+        self.mouse_x, self.mouse_y = float(event.x), float(event.y)
+        now = time.monotonic()
+        if now - self.last_trail_time > 0.032:
+            self.last_trail_time = now
+            self.spawn_trail(self.mouse_x, self.mouse_y)
+
+        if self.accepted:
+            self.hover_replay = self.point_in_rect(
+                self.mouse_x, self.mouse_y, self.get_replay_rect()
+            )
+            self.canvas.config(cursor="hand2" if self.hover_replay else "")
+            return
+
+        self.hover_yes = self.point_in_rect(
+            self.mouse_x, self.mouse_y, self.get_yes_rect()
+        )
+        self.canvas.config(cursor="hand2" if self.hover_yes else "")
+
+        if self.dist_to_rect(self.mouse_x, self.mouse_y, self.get_no_rect()) < 26:
+            self.dodge_no(self.mouse_x, self.mouse_y)
+
+    def on_leave(self, _event: tk.Event) -> None:
+        self.mouse_x, self.mouse_y = -999.0, -999.0
+        self.hover_yes = False
+        self.hover_replay = False
+        self.canvas.config(cursor="")
+
+    def on_click(self, event: tk.Event) -> None:
+        mx, my = float(event.x), float(event.y)
+        if self.accepted:
+            if self.point_in_rect(mx, my, self.get_replay_rect()):
+                self.replay()
+            else:
+                self.spawn_burst(mx, my, count=30, spd_min=85, spd_max=290)
+            return
+
+        if self.point_in_rect(mx, my, self.get_yes_rect()):
+            self.yes_clicked()
+        elif self.dist_to_rect(mx, my, self.get_no_rect()) < 48:
+            # Hatto tezkor bosish yoki sensorli ekranda ham «Yo'q» bosilmaydi
+            self.dodge_no(mx, my)
+
+    def on_confirm_key(self, _event: tk.Event) -> None:
+        if not self.accepted:
+            self.yes_clicked()
+        else:
+            self.spawn_burst(self.cx, 230, count=34, spd_min=90, spd_max=300)
+
+    def on_close(self) -> None:
+        if self.after_id is not None:
+            self.root.after_cancel(self.after_id)
+            self.after_id = None
+        self.root.destroy()
+
+    # ---------- Kadr chizish ----------
+    def draw_main_heart(self, cy: float, pulse: float) -> None:
+        base_size = (29.0 if not self.accepted else 33.0) * pulse
+        glow_col = THEME["gold"] if self.accepted else THEME["heart_glow"]
+        main_col = THEME["heart_main"]
+
+        # Tashqi yumshoq nurlanish halqalari
+        for factor, strength in ((2.05, 0.08), (1.62, 0.16), (1.30, 0.28)):
+            self.canvas.create_polygon(
+                heart_points(self.cx, cy, base_size * factor),
+                fill=blend(THEME["card_bg"], glow_col, strength),
+                outline="",
+                tags="dyn",
+            )
+
+        # Asosiy yurak
+        self.canvas.create_polygon(
+            heart_points(self.cx, cy, base_size),
+            fill=main_col,
+            outline=blend(main_col, THEME["heart_shine"], 0.45),
+            width=1,
+            tags="dyn",
+        )
+        # Yurak ichidagi nozik yarqirash
+        self.canvas.create_oval(
+            self.cx - base_size * 0.50,
+            cy - base_size * 0.45,
+            self.cx - base_size * 0.16,
+            cy - base_size * 0.15,
+            fill=blend(main_col, THEME["heart_shine"], 0.68),
+            outline="",
+            tags="dyn",
+        )
+
+    def draw_yes_button(self) -> None:
+        x1, y1, x2, y2 = self.get_yes_rect()
+        r = (y2 - y1) / 2
+        glow_strength = 0.34 if self.hover_yes else (0.18 + 0.06 * math.sin(self.elapsed * 3.5))
+        if self.escape_count > 0:
+            glow_strength = min(0.46, glow_strength + self.escape_count * 0.02)
+
+        # Yumshoq tashqi nur
+        for pad, mult in ((10, 0.42), (5, 0.72)):
+            self.canvas.create_polygon(
+                rounded_rect_points(x1 - pad, y1 - pad, x2 + pad, y2 + pad, r + pad),
+                fill=blend(THEME["card_bg"], THEME["heart_main"], glow_strength * mult),
+                outline="",
+                tags="dyn",
+            )
+
+        # Soya
+        self.canvas.create_polygon(
+            rounded_rect_points(x1, y1 + 4, x2, y2 + 4, r),
+            fill=blend(THEME["card_bg"], THEME["card_shadow"], 0.75),
+            outline="",
+            tags="dyn",
+        )
+
+        # Asosiy tugma
+        fill_col = THEME["yes_hover"] if self.hover_yes else THEME["yes_bg"]
+        self.canvas.create_polygon(
+            rounded_rect_points(x1, y1, x2, y2, r),
+            fill=fill_col,
+            outline=THEME["yes_border"],
+            width=1,
+            tags="dyn",
+        )
+
+        # Matn + chizilgan kichik yurakcha
+        font = self.get_yes_font(13 * self.yes_scale)
+        tw = font.measure(YES_LABEL)
+        h_size = 6.2 * self.yes_scale
+        gap = 8.0 * self.yes_scale
+        total_w = tw + gap + h_size * 1.9
+        start_x = self.yes_cx - total_w / 2
+        cy = (y1 + y2) / 2
+
+        self.canvas.create_text(
+            start_x + tw / 2,
+            cy,
+            text=YES_LABEL,
+            font=font,
+            fill=THEME["yes_text"],
+            anchor="center",
+            tags="dyn",
+        )
+        self.canvas.create_polygon(
+            heart_points(start_x + tw + gap + h_size, cy + 0.5, h_size),
+            fill="#FFF0F5",
+            outline="",
+            tags="dyn",
+        )
+
+    def draw_no_button(self) -> None:
+        x1, y1, x2, y2 = self.get_no_rect()
+        r = (y2 - y1) / 2
+        ox = math.sin(self.elapsed * 55.0) * 3.0 * self.no_shake
+
+        # Yengil soya
+        self.canvas.create_polygon(
+            rounded_rect_points(x1 + ox, y1 + 3, x2 + ox, y2 + 3, r),
+            fill=blend(THEME["card_bg"], THEME["card_shadow"], 0.6),
+            outline="",
+            tags="dyn",
+        )
+        # Tugma tanasi
+        self.canvas.create_polygon(
+            rounded_rect_points(x1 + ox, y1, x2 + ox, y2, r),
+            fill=THEME["no_bg"],
+            outline=THEME["no_border"],
+            width=1,
+            tags="dyn",
+        )
+        self.canvas.create_text(
+            self.no_x + ox,
+            self.no_y,
+            text=self.get_no_label(),
+            font=self.no_font,
+            fill=THEME["no_text"],
+            anchor="center",
+            tags="dyn",
+        )
+
+    def draw_question_view(self, pulse: float) -> None:
+        self.draw_main_heart(132.0, pulse)
+
+        self.canvas.create_text(
+            self.cx,
+            218,
+            text=QUESTION_TEXT,
+            font=self.q_font,
+            fill=THEME["text_main"],
+            justify="center",
+            width=580,
+            anchor="center",
+            tags="dyn",
+        )
+
+        sub_col = blend(THEME["text_sub"], THEME["gold"], self.subtitle_flash * 0.75)
+        self.canvas.create_text(
+            self.cx,
+            274,
+            text=self.subtitle_text,
+            font=self.sub_font,
+            fill=sub_col,
+            justify="center",
+            width=560,
+            anchor="center",
+            tags="dyn",
+        )
+
+        self.draw_yes_button()
+        self.draw_no_button()
+
+    def draw_accepted_view(self, pulse: float) -> None:
+        self.draw_main_heart(136.0, pulse)
+
+        self.canvas.create_text(
+            self.cx,
+            224,
+            text=FINAL_TITLE,
+            font=self.q_font,
+            fill=THEME["text_main"],
+            justify="center",
+            width=580,
+            anchor="center",
+            tags="dyn",
+        )
+        self.canvas.create_text(
+            self.cx,
+            272,
+            text=FINAL_SUBTITLE,
+            font=self.sub_font,
+            fill=THEME["text_sub"],
+            justify="center",
+            width=560,
+            anchor="center",
+            tags="dyn",
+        )
+
+        # Statistika belgisi (pill)
+        if self.escape_count == 0:
+            stats = "Birinchi urinishdayoq eng chiroyli javob!"
+        else:
+            stats = f"«Yo'q» tugmasini {self.escape_count} marta quvlab, oxiri «Ha» deding"
+        bw = self.badge_font.measure(stats) + 40
+        bh = 36
+        by = 326
+        self.canvas.create_polygon(
+            rounded_rect_points(self.cx - bw / 2, by - bh / 2, self.cx + bw / 2, by + bh / 2, bh / 2),
+            fill=THEME["pill_bg"],
+            outline=blend(THEME["pill_bg"], THEME["gold"], 0.65),
+            width=1,
+            tags="dyn",
+        )
+        self.canvas.create_text(
+            self.cx,
+            by,
+            text=stats,
+            font=self.badge_font,
+            fill=THEME["gold"],
+            anchor="center",
+            tags="dyn",
+        )
+
+        self.canvas.create_text(
+            self.cx,
+            374,
+            text=FINAL_HINT,
+            font=self.hint_font,
+            fill=blend(THEME["card_bg"], THEME["text_sub"], 0.72),
+            anchor="center",
+            tags="dyn",
+        )
+
+        # Qayta ko'rish tugmasi
+        rx1, ry1, rx2, ry2 = self.get_replay_rect()
+        rr = (ry2 - ry1) / 2
+        fill_col = blend(THEME["pill_bg"], THEME["card_border"], 0.40 if self.hover_replay else 0.12)
+        self.canvas.create_polygon(
+            rounded_rect_points(rx1, ry1, rx2, ry2, rr),
+            fill=fill_col,
+            outline=THEME["pill_border"],
+            width=1,
+            tags="dyn",
+        )
+        self.canvas.create_text(
+            self.cx,
+            (ry1 + ry2) / 2,
+            text=REPLAY_LABEL,
+            font=self.badge_font,
+            fill=THEME["text_main"],
+            anchor="center",
+            tags="dyn",
+        )
+
+    # ---------- Asosiy animatsiya sikli (~50 FPS) ----------
+    def tick(self) -> None:
+        now = time.monotonic()
+        dt = min(now - self.last_time, 0.05)
+        self.last_time = now
+        self.elapsed += dt
+
+        # Nurlanuvchi fon doiralari harakati
+        for orb, oid in zip(self.orbs, self.orb_ids):
+            ox = orb["x"] + math.sin(self.elapsed * orb["sp"] + orb["p"]) * 16.0
+            oy = orb["y"] + math.cos(self.elapsed * orb["sp"] * 0.8 + orb["p"]) * 12.0
+            rr = orb["r"] + math.sin(self.elapsed * 0.9 + orb["p"]) * 8.0
+            self.canvas.coords(oid, ox - rr, oy - rr, ox + rr, oy + rr)
+
+        # Silliq interpolyatsiyalar
+        lerp = min(1.0, dt * 11.0)
+        self.yes_scale += (self.yes_target_scale - self.yes_scale) * lerp
+        self.yes_cx += (self.yes_target_cx - self.yes_cx) * lerp
+        self.no_x += (self.no_tx - self.no_x) * min(1.0, dt * 16.0)
+        self.no_y += (self.no_ty - self.no_y) * min(1.0, dt * 16.0)
+        self.subtitle_flash = max(0.0, self.subtitle_flash - dt * 1.4)
+        self.no_shake = max(0.0, self.no_shake - dt * 4.5)
+
+        # Final rejimda vaqti-vaqti bilan yurakchalar yog'ilishi
+        if self.accepted and random.random() < dt * 1.1:
+            self.spawn_burst(
+                random.uniform(110, WIDTH - 110),
+                random.uniform(80, 210),
+                count=10,
+                spd_min=35,
+                spd_max=150,
+            )
+
+        # Dinamik qatlamni yangilash
+        self.canvas.delete("dyn")
+
+        # Suzib yuruvchi fon yurakchalari
+        for i, h in enumerate(self.ambient_hearts):
+            h["y"] -= h["speed"] * dt * (1.4 if self.accepted else 1.0)
+            if h["y"] < -24:
+                self.ambient_hearts[i] = self._make_ambient_heart(random_y=False)
+                h = self.ambient_hearts[i]
+            hx = h["x"] + math.sin(self.elapsed * 1.3 + h["phase"]) * h["drift"]
+            base_ref = (
+                THEME["card_bg"]
+                if (CARD_X1 < hx < CARD_X2 and CARD_Y1 < h["y"] < CARD_Y2)
+                else sample_gradient(THEME["bg_stops"], h["y"] / HEIGHT)
+            )
+            strength = 0.42 if self.accepted else 0.24
+            self.canvas.create_polygon(
+                heart_points(hx, h["y"], h["size"], steps=18),
+                fill=blend(base_ref, h["color"], strength),
+                outline="",
+                tags="dyn",
+            )
+
+        # Haqiqiy yurak urishi ritmi (lub-dub)
+        beat_speed = 4.2 if self.accepted else 3.1
+        b1 = max(0.0, math.sin(self.elapsed * beat_speed)) ** 6
+        b2 = max(0.0, math.sin(self.elapsed * beat_speed - 0.55)) ** 8
+        pulse = 1.0 + 0.095 * b1 + 0.055 * b2
+
+        if self.accepted:
+            self.draw_accepted_view(pulse)
+        else:
+            self.draw_question_view(pulse)
+
+        # Zarralar va mushakbozlik
+        alive: list[dict] = []
+        for p in self.particles:
+            p["life"] -= dt
+            if p["life"] <= 0:
+                continue
+            p["vx"] *= p["drag"]
+            p["vy"] = p["vy"] * p["drag"] + p["gravity"] * dt
+            p["x"] += p["vx"] * dt
+            p["y"] += p["vy"] * dt
+            fade = p["life"] / p["max_life"]
+            sz = max(0.8, p["size"] * (0.45 + 0.55 * fade))
+            col = p["color"] if fade > 0.4 else blend(THEME["card_bg"], p["color"], fade / 0.4)
+
+            if p["kind"] == "heart":
+                self.canvas.create_polygon(
+                    heart_points(p["x"], p["y"], sz, steps=16),
+                    fill=col,
+                    outline="",
+                    tags="dyn",
+                )
+            elif p["kind"] == "spark":
+                self.canvas.create_line(
+                    p["x"] - sz, p["y"], p["x"] + sz, p["y"], fill=col, width=1, tags="dyn"
+                )
+                self.canvas.create_line(
+                    p["x"], p["y"] - sz, p["x"], p["y"] + sz, fill=col, width=1, tags="dyn"
+                )
+            else:
+                self.canvas.create_oval(
+                    p["x"] - sz, p["y"] - sz, p["x"] + sz, p["y"] + sz,
+                    fill=col, outline="", tags="dyn"
+                )
+            alive.append(p)
+        self.particles = alive
+
+        if FOOTER_TAG:
+            self.canvas.create_text(
+                self.cx,
+                HEIGHT - 20,
+                text=FOOTER_TAG,
+                font=self.hint_font,
+                fill=blend(THEME["bg_stops"][-1][1], THEME["text_sub"], 0.65),
+                anchor="center",
+                tags="dyn",
+            )
+
+        self.after_id = self.root.after(20, self.tick)
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    LoveApp(root)
+    root.mainloop()
