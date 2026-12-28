@@ -1,948 +1,1063 @@
-import math
-import random
-import time
-import tkinter as tk
-from tkinter import font as tkfont
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Senga bir savolim bor</title>
+  <style>
+    :root {
+      --bg-1: #0c0513;
+      --bg-2: #1e0925;
+      --bg-3: #3d1135;
+      --bg-4: #611a44;
+      --card-bg: rgba(24, 10, 32, 0.80);
+      --card-border: rgba(233, 166, 192, 0.24);
+      --text-main: #fff4f6;
+      --text-sub: #dfb2c7;
+      --gold: #f4d092;
+      --heart-main: #ff2a6d;
+      --heart-glow: #ff4f87;
+      --heart-shine: #ffb3cb;
+      --yes-bg-1: #e11d5e;
+      --yes-bg-2: #ff3677;
+      --yes-border: #ff8ab0;
+      --no-bg: rgba(41, 20, 48, 0.92);
+      --no-border: rgba(154, 96, 144, 0.65);
+      --no-text: #dfc0d2;
+      --pill-bg: rgba(38, 18, 46, 0.88);
+    }
 
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
 
-# ============================================================
-# SOZLAMALAR — matn va ranglarni shu yerdan osongina o'zgartiring
-# ============================================================
-WINDOW_TITLE = "Senga bir savolim bor"
-WIDTH = 780
-HEIGHT = 520
+    html, body {
+      width: 100%;
+      height: 100%;
+      min-height: 100dvh;
+      overflow: hidden;
+      background: linear-gradient(160deg, var(--bg-1) 0%, var(--bg-2) 34%, var(--bg-3) 70%, var(--bg-4) 100%);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+      touch-action: manipulation;
+    }
 
-CARD_X1, CARD_Y1 = 64, 42
-CARD_X2, CARD_Y2 = WIDTH - 64, HEIGHT - 42
-CARD_RADIUS = 28
+    /* Yumshoq nurlanuvchi fon doiralari */
+    .bg-orbs {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
 
-QUESTION_TEXT = "Men seni yaxshi ko'raman.\nSen-chi?"
-SUBTITLE_DEFAULT = "Rostini ayt, kichkina savol xolos..."
-YES_LABEL = "Ha"
-FOOTER_TAG = ""  # Istasangiz pastga ism yoki @nik yozishingiz mumkin
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(70px);
+      opacity: 0.42;
+      will-change: transform;
+      animation: driftOrb 16s ease-in-out infinite alternate;
+    }
 
-FINAL_TITLE = "Men ham seni yaxshi ko'raman!"
-FINAL_SUBTITLE = "Eng to'g'ri va eng chiroyli javobni tanlading."
-FINAL_HINT = "Oynaning istalgan joyiga bos — mushakbozlik davom etadi"
-REPLAY_LABEL = "Qayta ko'rish"
+    .orb-1 { width: 300px; height: 300px; background: #9d2b63; top: -60px; left: -60px; animation-duration: 14s; }
+    .orb-2 { width: 320px; height: 320px; background: #6d286b; top: -40px; right: -80px; animation-duration: 18s; animation-delay: -4s; }
+    .orb-3 { width: 340px; height: 340px; background: #8a2454; bottom: -90px; left: -70px; animation-duration: 17s; animation-delay: -7s; }
+    .orb-4 { width: 360px; height: 360px; background: #b33363; bottom: -100px; right: -80px; animation-duration: 20s; animation-delay: -10s; }
 
-NO_LABELS = [
-    "Yo'q",
-    "Aniqmi?",
-    "O'ylab ko'r...",
-    "Xato tanlov",
-    "Tutolmaysan",
-    "Befoyda :)",
-    "Taslim bo'l",
-    "Ilojsiz!",
-    "Charchadingmi?",
-    "Endi «Ha» de",
-]
+    @keyframes driftOrb {
+      0%   { transform: translate3d(0, 0, 0) scale(1); }
+      100% { transform: translate3d(28px, -24px, 0) scale(1.08); }
+    }
 
-DODGE_QUIPS = [
-    "Voy, qochib ketdi-ku!",
-    "Baribir ushlay olmaysan.",
-    "«Ha» tugmasi anchagina qulayroq ko'rinmayaptimi?",
-    "Tizim xatosi: «Yo'q» varianti mavjud emas.",
-    "O'jarlik qilma, baribir oxirida «Ha» bosiladi.",
-    "Qara, «Ha» tobora kattalashib boryapti.",
-    "Tezligingga qoyil, lekin u sendan tezroq.",
-    "Bekor ovora bo'lyapsan, yuraging ham «Ha» deyapti.",
-    "Bu tugma faqat bezak uchun qo'yilgan.",
-]
+    /* Zarralar, uchqunlar va suzuvchi yuraklar qatlami */
+    #fxCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
 
-# «Midnight Rose & Champagne Gold» ranglar palitrasi
-THEME = {
-    "bg_stops": [
-        (0.00, "#0C0513"),
-        (0.35, "#1E0925"),
-        (0.70, "#3D1135"),
-        (1.00, "#611A44"),
-    ],
-    "card_bg": "#180A20",
-    "card_shadow": "#07020B",
-    "card_border": "#7A3159",
-    "card_shimmer": "#E9A6C0",
-    "text_main": "#FFF4F6",
-    "text_sub": "#DFB2C7",
-    "gold": "#F4D092",
-    "heart_main": "#FF2A6D",
-    "heart_glow": "#FF4F87",
-    "heart_shine": "#FFB3CB",
-    "yes_bg": "#E11D5E",
-    "yes_hover": "#FF3677",
-    "yes_border": "#FF8AB0",
-    "yes_text": "#FFFFFF",
-    "no_bg": "#291430",
-    "no_border": "#6F4369",
-    "no_text": "#DFC0D2",
-    "pill_bg": "#26122E",
-    "pill_border": "#8F5A7B",
-    "confetti": [
-        "#FF2A6D",
-        "#FF7AA2",
-        "#F4D092",
-        "#FFF4F6",
-        "#C77DFF",
-        "#FB568C",
-    ],
-}
+    .stage {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
 
+    /* Asosiy shisha kartochka */
+    .card {
+      position: relative;
+      width: min(680px, 100%);
+      min-height: min(460px, 78dvh);
+      border-radius: 30px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      box-shadow:
+        0 32px 80px rgba(7, 2, 11, 0.72),
+        0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 44px 30px 42px;
+      overflow: hidden;
+      animation: cardEnter 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
 
-# ============================================================
-# YORDAMCHI GEOMETRIYA VA RANG FUNKSIYALARI
-# ============================================================
-def hex_to_rgb(color: str) -> tuple[int, int, int]:
-    color = color.lstrip("#")
-    return int(color[0:2], 16), int(color[2:4], 16), int(color[4:6], 16)
+    .card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 12%;
+      right: 12%;
+      height: 1.5px;
+      background: linear-gradient(90deg, transparent, rgba(233, 166, 192, 0.55), var(--gold), rgba(233, 166, 192, 0.55), transparent);
+      pointer-events: none;
+    }
 
+    .card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 0%, rgba(255, 79, 135, 0.14), transparent 55%);
+      pointer-events: none;
+    }
 
-def rgb_to_hex(rgb: tuple[int, int, int]) -> str:
-    return f"#{rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x}"
+    @keyframes cardEnter {
+      from { opacity: 0; transform: translateY(18px) scale(0.97); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
 
+    .sound-btn {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      z-index: 8;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid rgba(233, 166, 192, 0.25);
+      background: rgba(38, 18, 46, 0.55);
+      color: var(--text-sub);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: transform 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
 
-def blend(c1: str, c2: str, t: float) -> str:
-    t = max(0.0, min(1.0, t))
-    r1, g1, b1 = hex_to_rgb(c1)
-    r2, g2, b2 = hex_to_rgb(c2)
-    return rgb_to_hex(
-        (
-            round(r1 + (r2 - r1) * t),
-            round(g1 + (g2 - g1) * t),
-            round(b1 + (b2 - b1) * t),
-        )
-    )
+    .sound-btn:hover {
+      border-color: var(--gold);
+      color: var(--gold);
+      transform: scale(1.06);
+    }
 
+    .content-layer {
+      position: relative;
+      z-index: 3;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
 
-def sample_gradient(stops, ratio: float) -> str:
-    ratio = max(0.0, min(1.0, ratio))
-    for i in range(len(stops) - 1):
-        p1, c1 = stops[i]
-        p2, c2 = stops[i + 1]
-        if p1 <= ratio <= p2:
-            span = p2 - p1
-            return blend(c1, c2, 0.0 if span == 0 else (ratio - p1) / span)
-    return stops[-1][1]
+    /* Urib turuvchi yurak */
+    .heart-wrap {
+      position: relative;
+      width: 108px;
+      height: 98px;
+      margin-bottom: 18px;
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+    }
 
+    .heart-halo {
+      position: absolute;
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 42, 109, 0.42), rgba(255, 79, 135, 0.12) 55%, transparent 72%);
+      animation: haloBeat 1.5s ease-in-out infinite;
+      transition: background 0.6s ease;
+    }
 
-def rounded_rect_points(
-    x1: float, y1: float, x2: float, y2: float, r: float, seg: int = 8
-) -> list[float]:
-    r = max(0.0, min(r, (x2 - x1) / 2, (y2 - y1) / 2))
-    corners = [
-        (x2 - r, y1 + r, -90, 0),
-        (x2 - r, y2 - r, 0, 90),
-        (x1 + r, y2 - r, 90, 180),
-        (x1 + r, y1 + r, 180, 270),
-    ]
-    pts: list[float] = []
-    for cx, cy, start_deg, end_deg in corners:
-        for i in range(seg + 1):
-            ang = math.radians(start_deg + (end_deg - start_deg) * (i / seg))
-            pts.append(cx + r * math.cos(ang))
-            pts.append(cy + r * math.sin(ang))
-    return pts
+    .card.accepted .heart-halo {
+      background: radial-gradient(circle, rgba(244, 208, 146, 0.52), rgba(255, 42, 109, 0.22) 52%, transparent 74%);
+      animation-duration: 1.15s;
+    }
 
+    .heart-svg {
+      position: relative;
+      width: 78px;
+      height: 78px;
+      filter: drop-shadow(0 8px 20px rgba(255, 42, 109, 0.55));
+      animation: lubDub 1.5s ease-in-out infinite;
+      transform-origin: center;
+    }
 
-def heart_points(cx: float, cy: float, size: float, steps: int = 28) -> list[float]:
-    pts: list[float] = []
-    scale = size / 16.0
-    for i in range(steps):
-        t = (2.0 * math.pi * i) / steps
-        x = 16.0 * (math.sin(t) ** 3)
-        y = -(
-            13.0 * math.cos(t)
-            - 5.0 * math.cos(2.0 * t)
-            - 2.0 * math.cos(3.0 * t)
-            - math.cos(4.0 * t)
-        )
-        pts.append(cx + x * scale)
-        pts.append(cy + (y - 2.4) * scale)
-    return pts
+    .card.accepted .heart-svg {
+      animation-duration: 1.15s;
+      filter: drop-shadow(0 10px 26px rgba(244, 208, 146, 0.45));
+    }
 
+    @keyframes lubDub {
+      0%, 100% { transform: scale(1); }
+      14%      { transform: scale(1.13); }
+      28%      { transform: scale(1.01); }
+      42%      { transform: scale(1.09); }
+      60%      { transform: scale(1); }
+    }
 
-def rects_overlap(a, b, pad: float = 0.0) -> bool:
-    return not (
-        a[2] + pad < b[0]
-        or a[0] - pad > b[2]
-        or a[3] + pad < b[1]
-        or a[1] - pad > b[3]
-    )
+    @keyframes haloBeat {
+      0%, 100% { transform: scale(0.95); opacity: 0.75; }
+      14%      { transform: scale(1.24); opacity: 1; }
+      28%      { transform: scale(1); opacity: 0.78; }
+      42%      { transform: scale(1.16); opacity: 0.94; }
+    }
 
+    .title {
+      font-size: clamp(1.5rem, 4.4vw, 2.15rem);
+      font-weight: 700;
+      line-height: 1.24;
+      letter-spacing: -0.02em;
+      color: var(--text-main);
+      max-width: 520px;
+      white-space: pre-line;
+      text-shadow: 0 2px 16px rgba(0, 0, 0, 0.3);
+      pointer-events: none;
+    }
 
-def pick_font(root: tk.Tk, candidates: tuple[str, ...]) -> str:
-    available = set(tkfont.families(root))
-    for name in candidates:
-        if name in available:
-            return name
-    return "Helvetica"
+    .subtitle {
+      margin-top: 12px;
+      font-size: clamp(0.94rem, 2.4vw, 1.05rem);
+      line-height: 1.45;
+      color: var(--text-sub);
+      min-height: 1.5em;
+      max-width: 480px;
+      transition: color 0.35s ease, transform 0.25s ease;
+      pointer-events: none;
+    }
 
+    .subtitle.flash {
+      color: var(--gold);
+      transform: scale(1.03);
+    }
 
-# ============================================================
-# ASOSIY INTERAKTIV ILOVA
-# ============================================================
-class LoveApp:
-    def __init__(self, root: tk.Tk) -> None:
-        self.root = root
-        self.root.title(WINDOW_TITLE)
-        self.root.resizable(False, False)
-        self.center_window()
+    /* Tugmalar maydoni */
+    .btn-row {
+      margin-top: 34px;
+      width: 100%;
+      min-height: 62px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      flex-wrap: nowrap;
+      position: relative;
+      z-index: 4;
+    }
 
-        self.cx = WIDTH / 2
-        self.yes_base_cy = 348.0
+    .btn-yes {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      min-width: 148px;
+      height: 52px;
+      padding: 0 30px;
+      border-radius: 999px;
+      border: 1px solid var(--yes-border);
+      background: linear-gradient(135deg, var(--yes-bg-1), var(--yes-bg-2));
+      color: #ffffff;
+      font-size: 1.08rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      user-select: none;
+      box-shadow:
+        0 10px 26px rgba(225, 29, 94, 0.45),
+        0 0 22px rgba(255, 42, 109, 0.35);
+      transition:
+        transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.25s ease,
+        filter 0.2s ease;
+      will-change: transform;
+      z-index: 5;
+    }
 
-        self.font_family = pick_font(
-            root,
-            ("Segoe UI", "SF Pro Display", "Helvetica Neue", "Ubuntu", "DejaVu Sans", "Arial"),
-        )
-        self.q_font = tkfont.Font(family=self.font_family, size=24, weight="bold")
-        self.sub_font = tkfont.Font(family=self.font_family, size=12)
-        self.no_font = tkfont.Font(family=self.font_family, size=12, weight="bold")
-        self.badge_font = tkfont.Font(family=self.font_family, size=11, weight="bold")
-        self.hint_font = tkfont.Font(family=self.font_family, size=10)
-        self._yes_font_cache: dict[int, tkfont.Font] = {}
+    .btn-yes:hover {
+      filter: brightness(1.08);
+      box-shadow:
+        0 12px 32px rgba(255, 42, 109, 0.62),
+        0 0 30px rgba(255, 79, 135, 0.5);
+    }
 
-        self.canvas = tk.Canvas(
-            root, width=WIDTH, height=HEIGHT, highlightthickness=0, bd=0
-        )
-        self.canvas.pack()
+    .btn-yes:active {
+      filter: brightness(0.98);
+    }
 
-        # Holat o'zgaruvchilari
-        self.accepted = False
-        self.escape_count = 0
-        self.elapsed = 0.0
-        self.last_time = time.monotonic()
-        self.last_dodge_time = 0.0
-        self.last_trail_time = 0.0
-        self.after_id = None
+    .btn-yes svg {
+      width: 17px;
+      height: 17px;
+      fill: #fff0f5;
+      flex-shrink: 0;
+    }
 
-        self.mouse_x = -999.0
-        self.mouse_y = -999.0
-        self.hover_yes = False
-        self.hover_replay = False
+    .btn-no-slot {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 120px;
+      height: 48px;
+    }
 
-        # «Ha» va «Yo'q» tugmalarining animatsiya parametrlari
-        self.yes_cx = self.cx - 102
-        self.yes_cy = self.yes_base_cy
-        self.yes_scale = 1.0
-        self.yes_target_scale = 1.0
-        self.yes_target_cx = self.cx - 102
+    .btn-no {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 120px;
+      height: 48px;
+      padding: 0 24px;
+      border-radius: 999px;
+      border: 1px solid var(--no-border);
+      background: var(--no-bg);
+      color: var(--no-text);
+      font-size: 0.98rem;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      box-shadow: 0 8px 20px rgba(7, 2, 11, 0.45);
+      transition:
+        left 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+        top 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.16s ease,
+        border-color 0.2s ease;
+      touch-action: none;
+      white-space: nowrap;
+      z-index: 6;
+    }
 
-        self.no_x = self.cx + 102
-        self.no_y = self.yes_base_cy
-        self.no_tx = self.no_x
-        self.no_ty = self.no_y
+    .btn-no.escaped {
+      position: absolute;
+      margin: 0;
+    }
 
-        self.no_shake = 0.0
-        self.subtitle_text = SUBTITLE_DEFAULT
-        self.subtitle_flash = 0.0
+    .btn-no.shake {
+      animation: wiggle 0.28s ease;
+    }
 
-        # Zarralar va fon obyektlari
-        self.ambient_hearts = [self._make_ambient_heart(random_y=True) for _ in range(18)]
-        self.particles: list[dict] = []
-        self.orbs = self._make_orbs()
-        self.orb_ids: list[int] = []
+    @keyframes wiggle {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px) rotate(-2deg); }
+      75% { transform: translateX(5px) rotate(2deg); }
+    }
 
-        # Hodisalarni bog'lash
-        self.canvas.bind("<Motion>", self.on_motion)
-        self.canvas.bind("<Leave>", self.on_leave)
-        self.canvas.bind("<Button-1>", self.on_click)
-        self.root.bind("<Return>", self.on_confirm_key)
-        self.root.bind("<space>", self.on_confirm_key)
-        self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+    /* Final ko'rinish */
+    .hidden {
+      display: none !important;
+    }
 
-        self.draw_static_scene()
-        self.tick()
+    .stats-pill {
+      margin-top: 22px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: var(--pill-bg);
+      border: 1px solid rgba(244, 208, 146, 0.58);
+      color: var(--gold);
+      font-size: clamp(0.86rem, 2.3vw, 0.96rem);
+      font-weight: 600;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    }
 
-    def center_window(self) -> None:
-        self.root.update_idletasks()
-        sw = self.root.winfo_screenwidth()
-        sh = self.root.winfo_screenheight()
-        x = max(0, (sw - WIDTH) // 2)
-        y = max(0, (sh - HEIGHT) // 2 - 18)
-        self.root.geometry(f"{WIDTH}x{HEIGHT}+{x}+{y}")
+    .final-hint {
+      margin-top: 16px;
+      font-size: 0.86rem;
+      color: rgba(223, 178, 199, 0.72);
+    }
 
-    def get_yes_font(self, size: int) -> tkfont.Font:
-        size = max(12, min(22, int(round(size))))
-        if size not in self._yes_font_cache:
-            self._yes_font_cache[size] = tkfont.Font(
-                family=self.font_family, size=size, weight="bold"
-            )
-        return self._yes_font_cache[size]
+    .btn-replay {
+      margin-top: 22px;
+      padding: 11px 28px;
+      border-radius: 999px;
+      border: 1px solid rgba(180, 118, 160, 0.55);
+      background: rgba(38, 18, 46, 0.78);
+      color: var(--text-main);
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+    }
 
-    # ---------- Fon va dekor ----------
-    def _make_orbs(self) -> list[dict]:
-        return [
-            {"x": 100, "y": 95, "r": 120, "col": "#9D2B63", "p": 0.2, "sp": 0.6},
-            {"x": 695, "y": 115, "r": 135, "col": "#6D286B", "p": 1.6, "sp": 0.5},
-            {"x": 120, "y": 430, "r": 145, "col": "#8A2454", "p": 2.9, "sp": 0.55},
-            {"x": 670, "y": 420, "r": 150, "col": "#B33363", "p": 4.1, "sp": 0.45},
-        ]
+    .btn-replay:hover {
+      background: rgba(122, 49, 89, 0.52);
+      border-color: var(--card-border);
+      transform: translateY(-2px);
+    }
 
-    def _make_ambient_heart(self, random_y: bool = False) -> dict:
-        return {
-            "x": random.uniform(22, WIDTH - 22),
-            "y": random.uniform(10, HEIGHT - 10) if random_y else HEIGHT + random.uniform(15, 65),
-            "size": random.uniform(4.0, 9.5),
-            "speed": random.uniform(16.0, 36.0),
-            "phase": random.uniform(0.0, math.tau),
-            "drift": random.uniform(10.0, 24.0),
-            "color": random.choice(["#C8467A", "#E87BA3", "#9F4D7E", "#F4D092"]),
+    .footer-tag {
+      margin-top: 16px;
+      font-size: 0.82rem;
+      color: rgba(223, 178, 199, 0.58);
+      letter-spacing: 0.02em;
+      pointer-events: none;
+    }
+
+    @media (max-width: 520px) {
+      .stage { padding: 14px; }
+      .card {
+        min-height: 440px;
+        padding: 40px 18px 36px;
+        border-radius: 26px;
+      }
+      .btn-row { gap: 12px; margin-top: 28px; }
+      .btn-yes { min-width: 126px; height: 48px; padding: 0 22px; font-size: 1rem; }
+      .btn-no, .btn-no-slot { min-width: 108px; height: 46px; font-size: 0.92rem; }
+      .btn-no { padding: 0 18px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-orbs" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="orb orb-4"></div>
+  </div>
+
+  <canvas id="fxCanvas" aria-hidden="true"></canvas>
+
+  <main class="stage">
+    <section class="card" id="card">
+      <button class="sound-btn" id="soundBtn" type="button" aria-label="Ovozni yoqish yoki o'chirish" title="Ovoz">
+        <svg id="soundIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 18V5l12-2v13"></path>
+          <circle cx="6" cy="18" r="3"></circle>
+          <circle cx="18" cy="16" r="3"></circle>
+        </svg>
+      </button>
+
+      <div class="content-layer">
+        <div class="heart-wrap" id="heartZone">
+          <div class="heart-halo"></div>
+          <svg class="heart-svg" viewBox="0 0 64 64" aria-hidden="true">
+            <defs>
+              <linearGradient id="heartGrad" x1="15%" y1="10%" x2="85%" y2="95%">
+                <stop offset="0%" stop-color="#ff6295" />
+                <stop offset="52%" stop-color="#ff2a6d" />
+                <stop offset="100%" stop-color="#c9184a" />
+              </linearGradient>
+            </defs>
+            <path d="M32 55.5C30.8 54.4 8 38.8 8 22.8 8 14.5 14.3 8.5 22 8.5c4.6 0 8.5 2.4 10 6.1 1.5-3.7 5.4-6.1 10-6.1 7.7 0 14 6 14 14.3 0 16-22.8 31.6-24 32.7z" fill="url(#heartGrad)" stroke="rgba(255,179,203,0.45)" stroke-width="1.2" />
+            <ellipse cx="21" cy="20" rx="6.2" ry="3.4" transform="rotate(-32 21 20)" fill="rgba(255,214,228,0.52)" />
+          </svg>
+        </div>
+
+        <!-- Savol holati -->
+        <div id="questionView" style="width:100%; display:flex; flex-direction:column; align-items:center;">
+          <h1 class="title" id="questionText"></h1>
+          <p class="subtitle" id="subtitleText"></p>
+
+          <div class="btn-row" id="btnRow">
+            <button class="btn-yes" id="yesBtn" type="button">
+              <span id="yesLabel">Ha</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 21s-7.5-4.7-9.6-9C.6 8.2 2.8 4.5 6.8 4.5c2.2 0 4 1.2 5.2 2.9 1.2-1.7 3-2.9 5.2-2.9 4 0 6.2 3.7 4.4 7.5-2.1 4.3-9.6 9-9.6 9z" />
+              </svg>
+            </button>
+            <div class="btn-no-slot" id="noSlot">
+              <button class="btn-no" id="noBtn" type="button" tabindex="-1">Yo'q</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Final holati -->
+        <div id="acceptedView" class="hidden" style="width:100%; display:flex; flex-direction:column; align-items:center;">
+          <h1 class="title" id="finalTitle"></h1>
+          <p class="subtitle" id="finalSubtitle"></p>
+          <div class="stats-pill" id="statsPill"></div>
+          <p class="final-hint" id="finalHint"></p>
+          <button class="btn-replay" id="replayBtn" type="button"></button>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer-tag" id="footerTag"></div>
+  </main>
+
+  <script>
+    // ============================================================
+    // SOZLAMALAR - matnlar va hazillarni shu yerdan o'zgartiring
+    // ============================================================
+    const CONFIG = {
+      questionText: "Men seni yaxshi ko'raman.\nSen-chi?",
+      subtitleDefault: "Rostini ayt, kichkina savol xolos...",
+      yesLabel: "Ha",
+      footerTag: "", // Masalan: "@username" yoki ism
+      finalTitle: "Men ham seni yaxshi ko'raman!",
+      finalSubtitle: "Eng to'g'ri va eng chiroyli javobni tanlading.",
+      finalHint: "Ekranning istalgan joyiga bos — mushakbozlik davom etadi",
+      replayLabel: "Qayta ko'rish",
+      noLabels: [
+        "Yo'q",
+        "Aniqmi?",
+        "O'ylab ko'r...",
+        "Xato tanlov",
+        "Tutolmaysan",
+        "Befoyda :)",
+        "Taslim bo'l",
+        "Ilojsiz!",
+        "Charchadingmi?",
+        "Endi Ha de"
+      ],
+      dodgeQuips: [
+        "Voy, qochib ketdi-ku!",
+        "Baribir ushlay olmaysan.",
+        "«Ha» tugmasi anchagina qulayroq ko'rinmayaptimi?",
+        "Tizim xatosi: «Yo'q» varianti mavjud emas.",
+        "O'jarlik qilma, baribir oxirida «Ha» bosiladi.",
+        "Qara, «Ha» tobora kattalashib boryapti.",
+        "Tezligingga qoyil, lekin u sendan tezroq.",
+        "Bekor ovora bo'lyapsan, yuraging ham «Ha» deyapti.",
+        "Bu tugma faqat bezak uchun qo'yilgan."
+      ],
+      confettiColors: ["#FF2A6D", "#FF7AA2", "#F4D092", "#FFF4F6", "#C77DFF", "#FB568C"]
+    };
+
+    // Elementlar
+    const card = document.getElementById("card");
+    const heartZone = document.getElementById("heartZone");
+    const questionView = document.getElementById("questionView");
+    const acceptedView = document.getElementById("acceptedView");
+    const questionText = document.getElementById("questionText");
+    const subtitleText = document.getElementById("subtitleText");
+    const yesBtn = document.getElementById("yesBtn");
+    const yesLabel = document.getElementById("yesLabel");
+    const noBtn = document.getElementById("noBtn");
+    const noSlot = document.getElementById("noSlot");
+    const finalTitle = document.getElementById("finalTitle");
+    const finalSubtitle = document.getElementById("finalSubtitle");
+    const statsPill = document.getElementById("statsPill");
+    const finalHint = document.getElementById("finalHint");
+    const replayBtn = document.getElementById("replayBtn");
+    const footerTag = document.getElementById("footerTag");
+    const soundBtn = document.getElementById("soundBtn");
+    const soundIcon = document.getElementById("soundIcon");
+
+    // Matnlarni qo'llash
+    questionText.textContent = CONFIG.questionText;
+    subtitleText.textContent = CONFIG.subtitleDefault;
+    yesLabel.textContent = CONFIG.yesLabel;
+    finalTitle.textContent = CONFIG.finalTitle;
+    finalSubtitle.textContent = CONFIG.finalSubtitle;
+    finalHint.textContent = CONFIG.finalHint;
+    replayBtn.textContent = CONFIG.replayLabel;
+    if (CONFIG.footerTag) {
+      footerTag.textContent = CONFIG.footerTag;
+    } else {
+      footerTag.style.display = "none";
+    }
+
+    // Holat
+    let accepted = false;
+    let escapeCount = 0;
+    let lastDodgeTime = 0;
+    let lastTrailTime = 0;
+    let flashTimer = null;
+    let soundOn = true;
+    let audioCtx = null;
+
+    // Web Audio (tashqi faylsiz yengil musiqiy akkord)
+    function updateSoundIcon() {
+      if (soundOn) {
+        soundIcon.innerHTML = '<path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle>';
+      } else {
+        soundIcon.innerHTML = '<path d="M11 5L6 9H2v6h4l5 4V5z"></path><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line>';
+      }
+    }
+
+    function playChime(type) {
+      if (!soundOn) return;
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        if (!audioCtx) audioCtx = new AudioContextClass();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const notes = type === "yes" ? [523.25, 659.25, 783.99, 1046.5] : [420, 560];
+        notes.forEach((freq, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type === "yes" ? "triangle" : "sine";
+          osc.frequency.setValueAtTime(freq, now + i * (type === "yes" ? 0.08 : 0.02));
+          gain.gain.setValueAtTime(0.0001, now + i * (type === "yes" ? 0.08 : 0.02));
+          gain.gain.exponentialRampToValueAtTime(type === "yes" ? 0.08 : 0.025, now + i * (type === "yes" ? 0.08 : 0.02) + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + i * (type === "yes" ? 0.08 : 0.02) + (type === "yes" ? 0.75 : 0.14));
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + i * (type === "yes" ? 0.08 : 0.02));
+          osc.stop(now + i * (type === "yes" ? 0.08 : 0.02) + (type === "yes" ? 0.8 : 0.16));
+        });
+      } catch (err) {
+        // Ovoz cheklangan brauzerlarda jimgina davom etadi
+      }
+    }
+
+    soundBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      soundOn = !soundOn;
+      updateSoundIcon();
+    });
+
+    // Canvas animatsiya qatlami
+    const canvas = document.getElementById("fxCanvas");
+    const ctx = canvas.getContext("2d");
+    let vw = window.innerWidth;
+    let vh = window.innerHeight;
+    let ambientHearts = [];
+    let particles = [];
+    let lastFrame = performance.now();
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      vw = window.innerWidth;
+      vh = window.innerHeight;
+      canvas.width = Math.round(vw * dpr);
+      canvas.height = Math.round(vh * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function makeAmbientHeart(randomY) {
+      return {
+        x: Math.random() * vw,
+        y: randomY ? Math.random() * vh : vh + 20 + Math.random() * 60,
+        size: 5 + Math.random() * 9,
+        speed: 18 + Math.random() * 34,
+        phase: Math.random() * Math.PI * 2,
+        drift: 12 + Math.random() * 24,
+        alpha: 0.18 + Math.random() * 0.24,
+        color: ["#C8467A", "#E87BA3", "#9F4D7E", "#F4D092"][Math.floor(Math.random() * 4)]
+      };
+    }
+
+    function initAmbient() {
+      ambientHearts = [];
+      const count = Math.min(24, Math.max(14, Math.floor(vw / 55)));
+      for (let i = 0; i < count; i++) {
+        ambientHearts.push(makeAmbientHeart(true));
+      }
+    }
+
+    function drawHeart(x, y, size) {
+      const s = size / 14;
+      ctx.beginPath();
+      ctx.moveTo(x, y + 4 * s);
+      ctx.bezierCurveTo(x - 12 * s, y - 6 * s, x - 14 * s, y - 16 * s, x - 6 * s, y - 16 * s);
+      ctx.bezierCurveTo(x - 2 * s, y - 16 * s, x, y - 12 * s, x, y - 9 * s);
+      ctx.bezierCurveTo(x, y - 12 * s, x + 2 * s, y - 16 * s, x + 6 * s, y - 16 * s);
+      ctx.bezierCurveTo(x + 14 * s, y - 16 * s, x + 12 * s, y - 6 * s, x, y + 4 * s);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function spawnBurst(x, y, count = 26, spdMin = 80, spdMax = 300) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = spdMin + Math.random() * (spdMax - spdMin);
+        const r = Math.random();
+        const kind = r < 0.48 ? "heart" : r < 0.78 ? "dot" : "spark";
+        const life = 0.85 + Math.random() * 1.1;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - (55 + Math.random() * 120),
+          gravity: 190 + Math.random() * 140,
+          drag: 0.968 + Math.random() * 0.018,
+          size: kind === "heart" ? 5 + Math.random() * 7 : 2.2 + Math.random() * 3.0,
+          life,
+          maxLife: life,
+          color: CONFIG.confettiColors[Math.floor(Math.random() * CONFIG.confettiColors.length)],
+          kind
+        });
+      }
+      if (particles.length > 260) {
+        particles = particles.slice(particles.length - 260);
+      }
+    }
+
+    function spawnTrail(x, y) {
+      if (particles.length > 220) return;
+      particles.push({
+        x: x + (Math.random() - 0.5) * 10,
+        y: y + (Math.random() - 0.5) * 10,
+        vx: (Math.random() - 0.5) * 28,
+        vy: -14 - Math.random() * 26,
+        gravity: -12,
+        drag: 0.97,
+        size: 1.8 + Math.random() * 2.4,
+        life: 0.4 + Math.random() * 0.25,
+        maxLife: 0.65,
+        color: ["#F4D092", "#FFB3CB", "#FFF4F6"][Math.floor(Math.random() * 3)],
+        kind: "dot"
+      });
+    }
+
+    function animate(now) {
+      const dt = Math.min((now - lastFrame) / 1000, 0.05);
+      lastFrame = now;
+      const t = now / 1000;
+
+      ctx.clearRect(0, 0, vw, vh);
+
+      // Suzuvchi yurakchalar
+      for (let i = 0; i < ambientHearts.length; i++) {
+        const h = ambientHearts[i];
+        h.y -= h.speed * dt * (accepted ? 1.55 : 1);
+        if (h.y < -30) {
+          ambientHearts[i] = makeAmbientHeart(false);
+          continue;
         }
-
-    def draw_static_scene(self) -> None:
-        # Silliq vertikal gradient fon
-        stops = THEME["bg_stops"]
-        for y in range(0, HEIGHT, 2):
-            col = sample_gradient(stops, y / HEIGHT)
-            self.canvas.create_rectangle(
-                0, y, WIDTH, y + 2, fill=col, outline="", tags="bg_static"
-            )
-
-        # Nurlanuvchi fon doiralari (animatsiyalanadi)
-        for orb in self.orbs:
-            bg_ref = sample_gradient(stops, orb["y"] / HEIGHT)
-            col = blend(bg_ref, orb["col"], 0.24)
-            oid = self.canvas.create_oval(
-                orb["x"] - orb["r"],
-                orb["y"] - orb["r"],
-                orb["x"] + orb["r"],
-                orb["y"] + orb["r"],
-                fill=col,
-                outline="",
-                tags="orb",
-            )
-            self.orb_ids.append(oid)
-
-        # Shisha kartochka soyasi
-        for step, spread, alpha in ((14, 14, 0.26), (10, 9, 0.36), (6, 5, 0.48)):
-            bg_ref = sample_gradient(stops, 0.55)
-            sh_col = blend(bg_ref, THEME["card_shadow"], alpha)
-            self.canvas.create_polygon(
-                rounded_rect_points(
-                    CARD_X1 - spread,
-                    CARD_Y1 + step - spread * 0.4,
-                    CARD_X2 + spread,
-                    CARD_Y2 + step + spread * 0.5,
-                    CARD_RADIUS + spread * 0.6,
-                ),
-                fill=sh_col,
-                outline="",
-                tags="card_static",
-            )
-
-        # Asosiy kartochka tanasi va nozik chegara
-        self.canvas.create_polygon(
-            rounded_rect_points(CARD_X1, CARD_Y1, CARD_X2, CARD_Y2, CARD_RADIUS),
-            fill=THEME["card_bg"],
-            outline=blend(THEME["card_bg"], THEME["card_border"], 0.9),
-            width=1,
-            tags="card_static",
-        )
-        # Ichki yuqori yarqirash chizig'i
-        self.canvas.create_line(
-            CARD_X1 + 70,
-            CARD_Y1 + 1,
-            CARD_X2 - 70,
-            CARD_Y1 + 1,
-            fill=blend(THEME["card_bg"], THEME["card_shimmer"], 0.45),
-            width=1,
-            tags="card_static",
-        )
-        self.canvas.create_line(
-            CARD_X1 + 190,
-            CARD_Y1 + 1,
-            CARD_X2 - 190,
-            CARD_Y1 + 1,
-            fill=blend(THEME["card_bg"], THEME["gold"], 0.55),
-            width=1,
-            tags="card_static",
-        )
-
-    # ---------- Tugmalar geometriyasi ----------
-    def get_yes_rect(self, cx: float | None = None, scale: float | None = None):
-        cx = self.yes_cx if cx is None else cx
-        scale = self.yes_scale if scale is None else scale
-        w = 152.0 * scale
-        h = 50.0 * scale
-        return (cx - w / 2, self.yes_cy - h / 2, cx + w / 2, self.yes_cy + h / 2)
-
-    def get_no_label(self) -> str:
-        return NO_LABELS[min(self.escape_count, len(NO_LABELS) - 1)]
-
-    def get_no_size(self) -> tuple[float, float]:
-        label = self.get_no_label()
-        w = max(112.0, self.no_font.measure(label) + 42.0)
-        h = 44.0
-        return w, h
-
-    def get_no_rect(self):
-        w, h = self.get_no_size()
-        return (self.no_x - w / 2, self.no_y - h / 2, self.no_x + w / 2, self.no_y + h / 2)
-
-    def get_replay_rect(self):
-        w = max(150.0, self.badge_font.measure(REPLAY_LABEL) + 48.0)
-        h = 40.0
-        cy = 424.0
-        return (self.cx - w / 2, cy - h / 2, self.cx + w / 2, cy + h / 2)
-
-    @staticmethod
-    def point_in_rect(x: float, y: float, r, pad: float = 0.0) -> bool:
-        return (r[0] - pad) <= x <= (r[2] + pad) and (r[1] - pad) <= y <= (r[3] + pad)
-
-    @staticmethod
-    def dist_to_rect(x: float, y: float, r) -> float:
-        dx = max(r[0] - x, 0.0, x - r[2])
-        dy = max(r[1] - y, 0.0, y - r[3])
-        return math.hypot(dx, dy)
-
-    # ---------- Zarralar ----------
-    def spawn_burst(
-        self, x: float, y: float, count: int = 24, spd_min: float = 70, spd_max: float = 280
-    ) -> None:
-        for _ in range(count):
-            ang = random.uniform(0.0, math.tau)
-            spd = random.uniform(spd_min, spd_max)
-            kind = random.choices(["heart", "dot", "spark"], weights=[0.48, 0.30, 0.22])[0]
-            life = random.uniform(0.9, 1.9)
-            self.particles.append(
-                {
-                    "x": x,
-                    "y": y,
-                    "vx": math.cos(ang) * spd,
-                    "vy": math.sin(ang) * spd - random.uniform(45, 130),
-                    "gravity": random.uniform(160, 290),
-                    "drag": random.uniform(0.965, 0.988),
-                    "size": random.uniform(4.5, 10.0) if kind == "heart" else random.uniform(2.2, 4.6),
-                    "life": life,
-                    "max_life": life,
-                    "color": random.choice(THEME["confetti"]),
-                    "kind": kind,
-                    "phase": random.uniform(0.0, math.tau),
-                }
-            )
-        if len(self.particles) > 220:
-            self.particles = self.particles[-220:]
-
-    def spawn_trail(self, x: float, y: float) -> None:
-        if len(self.particles) > 200:
-            return
-        self.particles.append(
-            {
-                "x": x + random.uniform(-5, 5),
-                "y": y + random.uniform(-5, 5),
-                "vx": random.uniform(-16, 16),
-                "vy": random.uniform(-34, -10),
-                "gravity": -10,
-                "drag": 0.97,
-                "size": random.uniform(1.8, 3.6),
-                "life": random.uniform(0.35, 0.65),
-                "max_life": 0.65,
-                "color": random.choice([THEME["gold"], THEME["heart_shine"], THEME["text_main"]]),
-                "kind": "dot",
-                "phase": 0.0,
-            }
-        )
-
-    # ---------- Harakat va interaktiv mantiq ----------
-    def dodge_no(self, mx: float, my: float) -> None:
-        now = time.monotonic()
-        if now - self.last_dodge_time < 0.14:
-            return
-        self.last_dodge_time = now
-
-        # Eski joyda kichik uchqun qoldirish
-        self.spawn_burst(self.no_x, self.no_y, count=7, spd_min=35, spd_max=105)
-
-        self.escape_count += 1
-        self.yes_target_scale = min(1.0 + self.escape_count * 0.055, 1.46)
-        self.yes_target_cx = self.cx - 102 + min(self.escape_count * 9.0, 102.0)
-
-        quip_idx = min(self.escape_count - 1, len(DODGE_QUIPS) - 1)
-        self.subtitle_text = DODGE_QUIPS[quip_idx]
-        self.subtitle_flash = 1.0
-        self.no_shake = 1.0
-
-        # Yangi tugma o'lchami va bo'sh joylarni hisoblash
-        w, h = self.get_no_size()
-        min_x = CARD_X1 + 20 + w / 2
-        max_x = CARD_X2 - 20 - w / 2
-        min_y = CARD_Y1 + 20 + h / 2
-        max_y = CARD_Y2 - 20 - h / 2
-
-        yes_future = self.get_yes_rect(self.yes_target_cx, self.yes_target_scale)
-        heart_zone = (self.cx - 72, CARD_Y1 + 22, self.cx + 72, 186)
-        text_zone = (120, 186, WIDTH - 120, 278)
-
-        candidates = []
-        for _ in range(90):
-            cx = random.uniform(min_x, max_x)
-            cy = random.uniform(min_y, max_y)
-            cand = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
-            if rects_overlap(cand, yes_future, pad=22):
-                continue
-            if rects_overlap(cand, heart_zone, pad=10):
-                continue
-            if rects_overlap(cand, text_zone, pad=10):
-                continue
-            if math.hypot(cx - self.no_x, cy - self.no_y) < 120:
-                continue
-            d_cursor = math.hypot(cx - mx, cy - my)
-            candidates.append((d_cursor, cx, cy))
-
-        if candidates:
-            far_enough = [c for c in candidates if c[0] >= 160]
-            pool = far_enough if far_enough else sorted(candidates, reverse=True)[:5]
-            _, self.no_tx, self.no_ty = random.choice(pool)
-        else:
-            # Zaxira xavfsiz burchak
-            corners = [
-                (min_x + 8, min_y + 8),
-                (max_x - 8, min_y + 8),
-                (min_x + 8, max_y - 8),
-                (max_x - 8, max_y - 8),
-            ]
-            _, self.no_tx, self.no_ty = max(
-                ((math.hypot(x - mx, y - my), x, y) for x, y in corners),
-                key=lambda item: item[0],
-            )
-
-    def yes_clicked(self) -> None:
-        if self.accepted:
-            return
-        self.accepted = True
-        self.hover_yes = False
-        self.canvas.config(cursor="")
-        self.spawn_burst(self.cx, 185, count=58, spd_min=110, spd_max=360)
-        self.spawn_burst(self.cx - 120, 290, count=26, spd_min=90, spd_max=290)
-        self.spawn_burst(self.cx + 120, 290, count=26, spd_min=90, spd_max=290)
-
-    def replay(self) -> None:
-        self.accepted = False
-        self.escape_count = 0
-        self.yes_cx = self.cx - 102
-        self.yes_target_cx = self.cx - 102
-        self.yes_scale = 1.0
-        self.yes_target_scale = 1.0
-        self.no_x = self.no_tx = self.cx + 102
-        self.no_y = self.no_ty = self.yes_base_cy
-        self.subtitle_text = SUBTITLE_DEFAULT
-        self.subtitle_flash = 0.0
-        self.no_shake = 0.0
-        self.hover_replay = False
-        self.particles.clear()
-        self.canvas.config(cursor="")
-
-    # ---------- Hodisalar ----------
-    def on_motion(self, event: tk.Event) -> None:
-        self.mouse_x, self.mouse_y = float(event.x), float(event.y)
-        now = time.monotonic()
-        if now - self.last_trail_time > 0.032:
-            self.last_trail_time = now
-            self.spawn_trail(self.mouse_x, self.mouse_y)
-
-        if self.accepted:
-            self.hover_replay = self.point_in_rect(
-                self.mouse_x, self.mouse_y, self.get_replay_rect()
-            )
-            self.canvas.config(cursor="hand2" if self.hover_replay else "")
-            return
-
-        self.hover_yes = self.point_in_rect(
-            self.mouse_x, self.mouse_y, self.get_yes_rect()
-        )
-        self.canvas.config(cursor="hand2" if self.hover_yes else "")
-
-        if self.dist_to_rect(self.mouse_x, self.mouse_y, self.get_no_rect()) < 26:
-            self.dodge_no(self.mouse_x, self.mouse_y)
-
-    def on_leave(self, _event: tk.Event) -> None:
-        self.mouse_x, self.mouse_y = -999.0, -999.0
-        self.hover_yes = False
-        self.hover_replay = False
-        self.canvas.config(cursor="")
-
-    def on_click(self, event: tk.Event) -> None:
-        mx, my = float(event.x), float(event.y)
-        if self.accepted:
-            if self.point_in_rect(mx, my, self.get_replay_rect()):
-                self.replay()
-            else:
-                self.spawn_burst(mx, my, count=30, spd_min=85, spd_max=290)
-            return
-
-        if self.point_in_rect(mx, my, self.get_yes_rect()):
-            self.yes_clicked()
-        elif self.dist_to_rect(mx, my, self.get_no_rect()) < 48:
-            # Hatto tezkor bosish yoki sensorli ekranda ham «Yo'q» bosilmaydi
-            self.dodge_no(mx, my)
-
-    def on_confirm_key(self, _event: tk.Event) -> None:
-        if not self.accepted:
-            self.yes_clicked()
-        else:
-            self.spawn_burst(self.cx, 230, count=34, spd_min=90, spd_max=300)
-
-    def on_close(self) -> None:
-        if self.after_id is not None:
-            self.root.after_cancel(self.after_id)
-            self.after_id = None
-        self.root.destroy()
-
-    # ---------- Kadr chizish ----------
-    def draw_main_heart(self, cy: float, pulse: float) -> None:
-        base_size = (29.0 if not self.accepted else 33.0) * pulse
-        glow_col = THEME["gold"] if self.accepted else THEME["heart_glow"]
-        main_col = THEME["heart_main"]
-
-        # Tashqi yumshoq nurlanish halqalari
-        for factor, strength in ((2.05, 0.08), (1.62, 0.16), (1.30, 0.28)):
-            self.canvas.create_polygon(
-                heart_points(self.cx, cy, base_size * factor),
-                fill=blend(THEME["card_bg"], glow_col, strength),
-                outline="",
-                tags="dyn",
-            )
-
-        # Asosiy yurak
-        self.canvas.create_polygon(
-            heart_points(self.cx, cy, base_size),
-            fill=main_col,
-            outline=blend(main_col, THEME["heart_shine"], 0.45),
-            width=1,
-            tags="dyn",
-        )
-        # Yurak ichidagi nozik yarqirash
-        self.canvas.create_oval(
-            self.cx - base_size * 0.50,
-            cy - base_size * 0.45,
-            self.cx - base_size * 0.16,
-            cy - base_size * 0.15,
-            fill=blend(main_col, THEME["heart_shine"], 0.68),
-            outline="",
-            tags="dyn",
-        )
-
-    def draw_yes_button(self) -> None:
-        x1, y1, x2, y2 = self.get_yes_rect()
-        r = (y2 - y1) / 2
-        glow_strength = 0.34 if self.hover_yes else (0.18 + 0.06 * math.sin(self.elapsed * 3.5))
-        if self.escape_count > 0:
-            glow_strength = min(0.46, glow_strength + self.escape_count * 0.02)
-
-        # Yumshoq tashqi nur
-        for pad, mult in ((10, 0.42), (5, 0.72)):
-            self.canvas.create_polygon(
-                rounded_rect_points(x1 - pad, y1 - pad, x2 + pad, y2 + pad, r + pad),
-                fill=blend(THEME["card_bg"], THEME["heart_main"], glow_strength * mult),
-                outline="",
-                tags="dyn",
-            )
-
-        # Soya
-        self.canvas.create_polygon(
-            rounded_rect_points(x1, y1 + 4, x2, y2 + 4, r),
-            fill=blend(THEME["card_bg"], THEME["card_shadow"], 0.75),
-            outline="",
-            tags="dyn",
-        )
-
-        # Asosiy tugma
-        fill_col = THEME["yes_hover"] if self.hover_yes else THEME["yes_bg"]
-        self.canvas.create_polygon(
-            rounded_rect_points(x1, y1, x2, y2, r),
-            fill=fill_col,
-            outline=THEME["yes_border"],
-            width=1,
-            tags="dyn",
-        )
-
-        # Matn + chizilgan kichik yurakcha
-        font = self.get_yes_font(13 * self.yes_scale)
-        tw = font.measure(YES_LABEL)
-        h_size = 6.2 * self.yes_scale
-        gap = 8.0 * self.yes_scale
-        total_w = tw + gap + h_size * 1.9
-        start_x = self.yes_cx - total_w / 2
-        cy = (y1 + y2) / 2
-
-        self.canvas.create_text(
-            start_x + tw / 2,
-            cy,
-            text=YES_LABEL,
-            font=font,
-            fill=THEME["yes_text"],
-            anchor="center",
-            tags="dyn",
-        )
-        self.canvas.create_polygon(
-            heart_points(start_x + tw + gap + h_size, cy + 0.5, h_size),
-            fill="#FFF0F5",
-            outline="",
-            tags="dyn",
-        )
-
-    def draw_no_button(self) -> None:
-        x1, y1, x2, y2 = self.get_no_rect()
-        r = (y2 - y1) / 2
-        ox = math.sin(self.elapsed * 55.0) * 3.0 * self.no_shake
-
-        # Yengil soya
-        self.canvas.create_polygon(
-            rounded_rect_points(x1 + ox, y1 + 3, x2 + ox, y2 + 3, r),
-            fill=blend(THEME["card_bg"], THEME["card_shadow"], 0.6),
-            outline="",
-            tags="dyn",
-        )
-        # Tugma tanasi
-        self.canvas.create_polygon(
-            rounded_rect_points(x1 + ox, y1, x2 + ox, y2, r),
-            fill=THEME["no_bg"],
-            outline=THEME["no_border"],
-            width=1,
-            tags="dyn",
-        )
-        self.canvas.create_text(
-            self.no_x + ox,
-            self.no_y,
-            text=self.get_no_label(),
-            font=self.no_font,
-            fill=THEME["no_text"],
-            anchor="center",
-            tags="dyn",
-        )
-
-    def draw_question_view(self, pulse: float) -> None:
-        self.draw_main_heart(132.0, pulse)
-
-        self.canvas.create_text(
-            self.cx,
-            218,
-            text=QUESTION_TEXT,
-            font=self.q_font,
-            fill=THEME["text_main"],
-            justify="center",
-            width=580,
-            anchor="center",
-            tags="dyn",
-        )
-
-        sub_col = blend(THEME["text_sub"], THEME["gold"], self.subtitle_flash * 0.75)
-        self.canvas.create_text(
-            self.cx,
-            274,
-            text=self.subtitle_text,
-            font=self.sub_font,
-            fill=sub_col,
-            justify="center",
-            width=560,
-            anchor="center",
-            tags="dyn",
-        )
-
-        self.draw_yes_button()
-        self.draw_no_button()
-
-    def draw_accepted_view(self, pulse: float) -> None:
-        self.draw_main_heart(136.0, pulse)
-
-        self.canvas.create_text(
-            self.cx,
-            224,
-            text=FINAL_TITLE,
-            font=self.q_font,
-            fill=THEME["text_main"],
-            justify="center",
-            width=580,
-            anchor="center",
-            tags="dyn",
-        )
-        self.canvas.create_text(
-            self.cx,
-            272,
-            text=FINAL_SUBTITLE,
-            font=self.sub_font,
-            fill=THEME["text_sub"],
-            justify="center",
-            width=560,
-            anchor="center",
-            tags="dyn",
-        )
-
-        # Statistika belgisi (pill)
-        if self.escape_count == 0:
-            stats = "Birinchi urinishdayoq eng chiroyli javob!"
-        else:
-            stats = f"«Yo'q» tugmasini {self.escape_count} marta quvlab, oxiri «Ha» deding"
-        bw = self.badge_font.measure(stats) + 40
-        bh = 36
-        by = 326
-        self.canvas.create_polygon(
-            rounded_rect_points(self.cx - bw / 2, by - bh / 2, self.cx + bw / 2, by + bh / 2, bh / 2),
-            fill=THEME["pill_bg"],
-            outline=blend(THEME["pill_bg"], THEME["gold"], 0.65),
-            width=1,
-            tags="dyn",
-        )
-        self.canvas.create_text(
-            self.cx,
-            by,
-            text=stats,
-            font=self.badge_font,
-            fill=THEME["gold"],
-            anchor="center",
-            tags="dyn",
-        )
-
-        self.canvas.create_text(
-            self.cx,
-            374,
-            text=FINAL_HINT,
-            font=self.hint_font,
-            fill=blend(THEME["card_bg"], THEME["text_sub"], 0.72),
-            anchor="center",
-            tags="dyn",
-        )
-
-        # Qayta ko'rish tugmasi
-        rx1, ry1, rx2, ry2 = self.get_replay_rect()
-        rr = (ry2 - ry1) / 2
-        fill_col = blend(THEME["pill_bg"], THEME["card_border"], 0.40 if self.hover_replay else 0.12)
-        self.canvas.create_polygon(
-            rounded_rect_points(rx1, ry1, rx2, ry2, rr),
-            fill=fill_col,
-            outline=THEME["pill_border"],
-            width=1,
-            tags="dyn",
-        )
-        self.canvas.create_text(
-            self.cx,
-            (ry1 + ry2) / 2,
-            text=REPLAY_LABEL,
-            font=self.badge_font,
-            fill=THEME["text_main"],
-            anchor="center",
-            tags="dyn",
-        )
-
-    # ---------- Asosiy animatsiya sikli (~50 FPS) ----------
-    def tick(self) -> None:
-        now = time.monotonic()
-        dt = min(now - self.last_time, 0.05)
-        self.last_time = now
-        self.elapsed += dt
-
-        # Nurlanuvchi fon doiralari harakati
-        for orb, oid in zip(self.orbs, self.orb_ids):
-            ox = orb["x"] + math.sin(self.elapsed * orb["sp"] + orb["p"]) * 16.0
-            oy = orb["y"] + math.cos(self.elapsed * orb["sp"] * 0.8 + orb["p"]) * 12.0
-            rr = orb["r"] + math.sin(self.elapsed * 0.9 + orb["p"]) * 8.0
-            self.canvas.coords(oid, ox - rr, oy - rr, ox + rr, oy + rr)
-
-        # Silliq interpolyatsiyalar
-        lerp = min(1.0, dt * 11.0)
-        self.yes_scale += (self.yes_target_scale - self.yes_scale) * lerp
-        self.yes_cx += (self.yes_target_cx - self.yes_cx) * lerp
-        self.no_x += (self.no_tx - self.no_x) * min(1.0, dt * 16.0)
-        self.no_y += (self.no_ty - self.no_y) * min(1.0, dt * 16.0)
-        self.subtitle_flash = max(0.0, self.subtitle_flash - dt * 1.4)
-        self.no_shake = max(0.0, self.no_shake - dt * 4.5)
-
-        # Final rejimda vaqti-vaqti bilan yurakchalar yog'ilishi
-        if self.accepted and random.random() < dt * 1.1:
-            self.spawn_burst(
-                random.uniform(110, WIDTH - 110),
-                random.uniform(80, 210),
-                count=10,
-                spd_min=35,
-                spd_max=150,
-            )
-
-        # Dinamik qatlamni yangilash
-        self.canvas.delete("dyn")
-
-        # Suzib yuruvchi fon yurakchalari
-        for i, h in enumerate(self.ambient_hearts):
-            h["y"] -= h["speed"] * dt * (1.4 if self.accepted else 1.0)
-            if h["y"] < -24:
-                self.ambient_hearts[i] = self._make_ambient_heart(random_y=False)
-                h = self.ambient_hearts[i]
-            hx = h["x"] + math.sin(self.elapsed * 1.3 + h["phase"]) * h["drift"]
-            base_ref = (
-                THEME["card_bg"]
-                if (CARD_X1 < hx < CARD_X2 and CARD_Y1 < h["y"] < CARD_Y2)
-                else sample_gradient(THEME["bg_stops"], h["y"] / HEIGHT)
-            )
-            strength = 0.42 if self.accepted else 0.24
-            self.canvas.create_polygon(
-                heart_points(hx, h["y"], h["size"], steps=18),
-                fill=blend(base_ref, h["color"], strength),
-                outline="",
-                tags="dyn",
-            )
-
-        # Haqiqiy yurak urishi ritmi (lub-dub)
-        beat_speed = 4.2 if self.accepted else 3.1
-        b1 = max(0.0, math.sin(self.elapsed * beat_speed)) ** 6
-        b2 = max(0.0, math.sin(self.elapsed * beat_speed - 0.55)) ** 8
-        pulse = 1.0 + 0.095 * b1 + 0.055 * b2
-
-        if self.accepted:
-            self.draw_accepted_view(pulse)
-        else:
-            self.draw_question_view(pulse)
-
-        # Zarralar va mushakbozlik
-        alive: list[dict] = []
-        for p in self.particles:
-            p["life"] -= dt
-            if p["life"] <= 0:
-                continue
-            p["vx"] *= p["drag"]
-            p["vy"] = p["vy"] * p["drag"] + p["gravity"] * dt
-            p["x"] += p["vx"] * dt
-            p["y"] += p["vy"] * dt
-            fade = p["life"] / p["max_life"]
-            sz = max(0.8, p["size"] * (0.45 + 0.55 * fade))
-            col = p["color"] if fade > 0.4 else blend(THEME["card_bg"], p["color"], fade / 0.4)
-
-            if p["kind"] == "heart":
-                self.canvas.create_polygon(
-                    heart_points(p["x"], p["y"], sz, steps=16),
-                    fill=col,
-                    outline="",
-                    tags="dyn",
-                )
-            elif p["kind"] == "spark":
-                self.canvas.create_line(
-                    p["x"] - sz, p["y"], p["x"] + sz, p["y"], fill=col, width=1, tags="dyn"
-                )
-                self.canvas.create_line(
-                    p["x"], p["y"] - sz, p["x"], p["y"] + sz, fill=col, width=1, tags="dyn"
-                )
-            else:
-                self.canvas.create_oval(
-                    p["x"] - sz, p["y"] - sz, p["x"] + sz, p["y"] + sz,
-                    fill=col, outline="", tags="dyn"
-                )
-            alive.append(p)
-        self.particles = alive
-
-        if FOOTER_TAG:
-            self.canvas.create_text(
-                self.cx,
-                HEIGHT - 20,
-                text=FOOTER_TAG,
-                font=self.hint_font,
-                fill=blend(THEME["bg_stops"][-1][1], THEME["text_sub"], 0.65),
-                anchor="center",
-                tags="dyn",
-            )
-
-        self.after_id = self.root.after(20, self.tick)
-
-
-if __name__ == "__main__":
-    root = tk.Tk()
-    LoveApp(root)
-    root.mainloop()
+        const hx = h.x + Math.sin(t * 1.1 + h.phase) * h.drift;
+        ctx.save();
+        ctx.globalAlpha = accepted ? Math.min(0.55, h.alpha * 1.45) : h.alpha;
+        ctx.fillStyle = h.color;
+        drawHeart(hx, h.y, h.size);
+        ctx.restore();
+      }
+
+      // Final rejimda vaqti-vaqti bilan yurak mushakbozligi
+      if (accepted && Math.random() < dt * 1.15) {
+        spawnBurst(
+          vw * (0.16 + Math.random() * 0.68),
+          vh * (0.14 + Math.random() * 0.34),
+          12,
+          50,
+          170
+        );
+      }
+
+      // Zarralar
+      const alive = [];
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.life <= 0) continue;
+        p.vx *= p.drag;
+        p.vy = p.vy * p.drag + p.gravity * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+
+        const fade = p.life / p.maxLife;
+        const sz = Math.max(0.9, p.size * (0.45 + 0.55 * fade));
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, fade));
+        ctx.fillStyle = p.color;
+        ctx.strokeStyle = p.color;
+        if (p.kind === "heart") {
+          drawHeart(p.x, p.y, sz * 1.5);
+        } else if (p.kind === "spark") {
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(p.x - sz * 1.4, p.y);
+          ctx.lineTo(p.x + sz * 1.4, p.y);
+          ctx.moveTo(p.x, p.y - sz * 1.4);
+          ctx.lineTo(p.x, p.y + sz * 1.4);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, sz, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+        alive.push(p);
+      }
+      particles = alive;
+
+      requestAnimationFrame(animate);
+    }
+
+    // Geometriya yordamchisi
+    function rectsOverlap(a, b, pad) {
+      return !(
+        a.right + pad < b.left ||
+        a.left - pad > b.right ||
+        a.bottom + pad < b.top ||
+        a.top - pad > b.bottom
+      );
+    }
+
+    function relativeRect(el, cardRect) {
+      const r = el.getBoundingClientRect();
+      return {
+        left: r.left - cardRect.left,
+        top: r.top - cardRect.top,
+        right: r.right - cardRect.left,
+        bottom: r.bottom - cardRect.top
+      };
+    }
+
+    function distToRect(px, py, rect) {
+      const dx = Math.max(rect.left - px, 0, px - rect.right);
+      const dy = Math.max(rect.top - py, 0, py - rect.bottom);
+      return Math.hypot(dx, dy);
+    }
+
+    // «Yo'q» tugmasining qochish mexanikasi
+    function dodgeNo(clientX, clientY) {
+      if (accepted) return;
+      const now = performance.now();
+      if (now - lastDodgeTime < 130) return;
+      lastDodgeTime = now;
+
+      const cardRect = card.getBoundingClientRect();
+      const oldNoRect = noBtn.getBoundingClientRect();
+
+      // Eski joyda uchqun qoldirish
+      spawnBurst(oldNoRect.left + oldNoRect.width / 2, oldNoRect.top + oldNoRect.height / 2, 8, 45, 130);
+      playChime("dodge");
+
+      // Birinchi qochishda tugmani karta ichiga absolute qilib ko'chiramiz
+      if (!noBtn.classList.contains("escaped")) {
+        const curLeft = oldNoRect.left - cardRect.left;
+        const curTop = oldNoRect.top - cardRect.top;
+        card.appendChild(noBtn);
+        noBtn.classList.add("escaped");
+        noBtn.style.left = curLeft + "px";
+        noBtn.style.top = curTop + "px";
+        noSlot.style.display = "none";
+      }
+
+      escapeCount += 1;
+
+      // Label va izoh yangilash
+      const labelIdx = Math.min(escapeCount, CONFIG.noLabels.length - 1);
+      noBtn.textContent = CONFIG.noLabels[labelIdx];
+
+      const quipIdx = Math.min(escapeCount - 1, CONFIG.dodgeQuips.length - 1);
+      subtitleText.textContent = CONFIG.dodgeQuips[quipIdx];
+      subtitleText.classList.add("flash");
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => subtitleText.classList.remove("flash"), 600);
+
+      noBtn.classList.remove("shake");
+      void noBtn.offsetWidth;
+      noBtn.classList.add("shake");
+
+      // «Ha» tugmasini kattalashtirish
+      const yesScale = Math.min(1 + escapeCount * 0.055, 1.48);
+      yesBtn.style.transform = `scale(${yesScale.toFixed(3)})`;
+      yesBtn.style.boxShadow = `0 12px 34px rgba(255, 42, 109, ${Math.min(0.8, 0.45 + escapeCount * 0.04)}), 0 0 ${Math.min(48, 22 + escapeCount * 4)}px rgba(255, 79, 135, 0.6)`;
+
+      // Xavfsiz koordinatalarni hisoblash
+      const bw = noBtn.offsetWidth || 120;
+      const bh = noBtn.offsetHeight || 48;
+      const pad = 16;
+      const maxX = Math.max(pad, cardRect.width - bw - pad);
+      const maxY = Math.max(pad, cardRect.height - bh - pad);
+
+      const heartRect = relativeRect(heartZone, cardRect);
+      const qRect = relativeRect(questionText, cardRect);
+      const subRect = relativeRect(subtitleText, cardRect);
+      const yesRaw = relativeRect(yesBtn, cardRect);
+      // Kattalashgan «Ha» ni hisobga olish
+      const yesCenterX = (yesRaw.left + yesRaw.right) / 2;
+      const yesCenterY = (yesRaw.top + yesRaw.bottom) / 2;
+      const yesW = yesBtn.offsetWidth * yesScale;
+      const yesH = yesBtn.offsetHeight * yesScale;
+      const yesFuture = {
+        left: yesCenterX - yesW / 2,
+        right: yesCenterX + yesW / 2,
+        top: yesCenterY - yesH / 2,
+        bottom: yesCenterY + yesH / 2
+      };
+
+      const ptrX = clientX - cardRect.left;
+      const ptrY = clientY - cardRect.top;
+      const curX = parseFloat(noBtn.style.left) || 0;
+      const curY = parseFloat(noBtn.style.top) || 0;
+
+      const candidates = [];
+      for (let i = 0; i < 120; i++) {
+        const x = pad + Math.random() * (maxX - pad);
+        const y = pad + Math.random() * (maxY - pad);
+        const cand = { left: x, top: y, right: x + bw, bottom: y + bh };
+        if (rectsOverlap(cand, yesFuture, 18)) continue;
+        if (rectsOverlap(cand, heartRect, 10)) continue;
+        if (rectsOverlap(cand, qRect, 8)) continue;
+        if (rectsOverlap(cand, subRect, 8)) continue;
+        if (Math.hypot(x - curX, y - curY) < 85) continue;
+        const dPtr = Math.hypot(x + bw / 2 - ptrX, y + bh / 2 - ptrY);
+        candidates.push({ x, y, dPtr });
+      }
+
+      let chosen = null;
+      if (candidates.length > 0) {
+        const far = candidates.filter((c) => c.dPtr >= 120);
+        const pool = far.length ? far : candidates.sort((a, b) => b.dPtr - a.dPtr).slice(0, 6);
+        chosen = pool[Math.floor(Math.random() * pool.length)];
+      } else {
+        // Kichik telefon ekranida eng xavfsiz burchakni tanlash
+        const corners = [
+          { x: pad, y: pad },
+          { x: maxX, y: pad },
+          { x: pad, y: maxY },
+          { x: maxX, y: maxY }
+        ];
+        chosen = corners
+          .filter((c) => !rectsOverlap({ left: c.x, top: c.y, right: c.x + bw, bottom: c.y + bh }, yesFuture, 6))
+          .sort((a, b) => {
+            const da = Math.hypot(a.x + bw / 2 - ptrX, a.y + bh / 2 - ptrY);
+            const db = Math.hypot(b.x + bw / 2 - ptrX, b.y + bh / 2 - ptrY);
+            return db - da;
+          })[0] || corners[0];
+      }
+
+      noBtn.style.left = Math.round(chosen.x) + "px";
+      noBtn.style.top = Math.round(chosen.y) + "px";
+    }
+
+    // «Ha» bosilganda
+    function acceptLove() {
+      if (accepted) return;
+      accepted = true;
+      playChime("yes");
+
+      card.classList.add("accepted");
+      questionView.classList.add("hidden");
+      noBtn.classList.add("hidden");
+      acceptedView.classList.remove("hidden");
+
+      statsPill.textContent =
+        escapeCount === 0
+          ? "Birinchi urinishdayoq eng chiroyli javob!"
+          : `«Yo'q» tugmasini ${escapeCount} marta quvlab, oxiri «Ha» deding`;
+
+      const heartRect = heartZone.getBoundingClientRect();
+      const hx = heartRect.left + heartRect.width / 2;
+      const hy = heartRect.top + heartRect.height / 2;
+      spawnBurst(hx, hy, 64, 120, 380);
+      spawnBurst(vw * 0.28, vh * 0.56, 30, 90, 290);
+      spawnBurst(vw * 0.72, vh * 0.56, 30, 90, 290);
+    }
+
+    function replay() {
+      accepted = false;
+      escapeCount = 0;
+      card.classList.remove("accepted");
+      acceptedView.classList.add("hidden");
+      questionView.classList.remove("hidden");
+
+      subtitleText.textContent = CONFIG.subtitleDefault;
+      subtitleText.classList.remove("flash");
+      yesBtn.style.transform = "scale(1)";
+      yesBtn.style.boxShadow = "";
+
+      // «Yo'q» tugmasini joyiga qaytarish
+      noBtn.classList.remove("escaped", "shake", "hidden");
+      noBtn.style.left = "";
+      noBtn.style.top = "";
+      noBtn.textContent = CONFIG.noLabels[0];
+      noSlot.style.display = "";
+      noSlot.appendChild(noBtn);
+    }
+
+    // Hodisalar
+    yesBtn.addEventListener("click", acceptLove);
+    replayBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      replay();
+    });
+
+    // «Yo'q» tugmasi — na sichqoncha, na barmoq tegishi, na bosish ishlaydi
+    noBtn.addEventListener("mouseenter", (e) => dodgeNo(e.clientX, e.clientY));
+    noBtn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dodgeNo(e.clientX, e.clientY);
+    });
+    noBtn.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const touch = e.touches[0];
+      dodgeNo(touch.clientX, touch.clientY);
+    }, { passive: false });
+    noBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dodgeNo(e.clientX || vw / 2, e.clientY || vh / 2);
+    });
+
+    // Kursor yaqinlashishi va uchqun izi
+    window.addEventListener("pointermove", (e) => {
+      const now = performance.now();
+      if (now - lastTrailTime > 30) {
+        lastTrailTime = now;
+        spawnTrail(e.clientX, e.clientY);
+      }
+      if (!accepted && e.pointerType === "mouse") {
+        const rect = noBtn.getBoundingClientRect();
+        if (distToRect(e.clientX, e.clientY, rect) < 34) {
+          dodgeNo(e.clientX, e.clientY);
+        }
+      }
+    });
+
+    // Final rejimda istalgan joyga bosib mushakbozlik chiqarish
+    window.addEventListener("click", (e) => {
+      if (!accepted) return;
+      if (e.target.closest("button")) return;
+      spawnBurst(e.clientX, e.clientY, 30, 80, 290);
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        if (e.target.tagName === "BUTTON") return;
+        if (!accepted) {
+          acceptLove();
+        } else {
+          spawnBurst(vw / 2, vh * 0.42, 34, 90, 300);
+        }
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      resizeCanvas();
+      initAmbient();
+      if (noBtn.classList.contains("escaped") && !accepted) {
+        const cardRect = card.getBoundingClientRect();
+        const bw = noBtn.offsetWidth || 120;
+        const bh = noBtn.offsetHeight || 48;
+        const curX = parseFloat(noBtn.style.left) || 16;
+        const curY = parseFloat(noBtn.style.top) || 16;
+        noBtn.style.left = Math.min(Math.max(16, curX), Math.max(16, cardRect.width - bw - 16)) + "px";
+        noBtn.style.top = Math.min(Math.max(16, curY), Math.max(16, cardRect.height - bh - 16)) + "px";
+      }
+    });
+
+    // Ishga tushirish
+    resizeCanvas();
+    initAmbient();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
